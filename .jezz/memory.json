@@ -28,6 +28,21 @@
         "test_cas_and_span_z3_invariants",
         "test_vault_uri_and_manifest_reconciliation_plan"
       ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-02-LOCAL",
+      "title": "Slice 2 — Local ContainedPath CAS Lake and SQLite Operational State Adapters",
+      "artifact_digest": "f5ae35af596a058994115f8b8b89adc7eff06217610b8955bf17cd8d962c62b4",
+      "invariants": [
+        "INV-005 (bedrock.local.cas_lake.LocalCasArtifactLake): Local CAS blob storage verifies SHA-256 integrity on every read and deduplicates identical content writes under ContainedPath confinement.",
+        "INV-006 (bedrock.local.sqlite_state.LocalSqliteStateStore): Local SQLite operational state rejects stale expected_version writes with CasConflictError and enforces the 256 KiB inline payload ceiling."
+      ],
+      "contract_symbols": [
+        "bedrock.local.cas_lake.LocalCasArtifactLake",
+        "bedrock.local.sqlite_state.LocalSqliteStateStore",
+        "test_local_cas_lake_roundtrip_and_spill",
+        "test_local_sqlite_cas_monotonicity_and_conflict"
+      ]
     }
   ],
   "architectural_notes": [],
