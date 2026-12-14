@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-BEDROCK-03-AWS",
+  "mandate_id": "MND-BEDROCK-03-AWS",
+  "head_sha": "9df29cc33d30f1b50f7fbc0586adce17899a9f0b",
+  "red_attestation_digest": "sha256:e45b05dfcac3cc35e8a34b0376d7c1615245f3d0a857292dd37c2e2e15461eae",
+  "green_test_digest": "sha256:6cbb4ab3a6c91a5687fbf39a75579d65d863f7f30994a93abdd440c422b0462a",
+  "artifact_digest": "sha256:f38d1fdb1d4e3c648ab9103295c8bf8968fdc74fb721cbedcff96eea33b61a74",
+  "dossier_relpath": ".jezz/dossiers/PRM-BEDROCK-03-AWS.json",
+  "contract_obligations_checked": 0,
+  "sealed_at_iso": "2026-12-14T23:04:43Z",
+  "receipt_seal": "sha256:f1638ee00974451fbeb6e0d05c71e6d47bdecfe2b2fb9a8f9e9c81ecbd47e117"
+}
