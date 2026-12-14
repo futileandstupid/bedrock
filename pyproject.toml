@@ -13,6 +13,7 @@ dependencies = [
     "boto3>=1.36.0",
     "icontract>=2.7.3",
     "jezz>=0.9.3",
+    "lancedb>=0.20.0",
     "pydantic>=2.14.4",
 ]
 
@@ -44,7 +45,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["boto3", "boto3.*", "botocore", "botocore.*"]
+module = ["boto3", "boto3.*", "botocore", "botocore.*", "lancedb", "lancedb.*", "pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
