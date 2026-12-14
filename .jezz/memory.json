@@ -58,6 +58,18 @@
         "test_s3_and_dynamo_contract_fakes",
         "test_aws_reconciler_dry_run_vs_apply"
       ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-04-INDEX",
+      "title": "Slice 4 — LanceDB Local and S3-Backed Hybrid BM25 + Vector Retrieval Index",
+      "artifact_digest": "7d505072ac0e5ab9bb5cda5f0b8c6ce88fb67f4d7537b84466cb4440148dea18",
+      "invariants": [
+        "INV-008 (bedrock.index.lance_store.LanceHybridIndex): Every indexed passage and hybrid search hit preserves a validated ProvenanceSpan resolving deterministically to an ArtifactLakePort digest and byte range."
+      ],
+      "contract_symbols": [
+        "bedrock.index.lance_store.LanceHybridIndex",
+        "test_hybrid_index_provenance_and_ranking"
+      ]
     }
   ],
   "architectural_notes": [],

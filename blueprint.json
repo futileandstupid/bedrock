@@ -43,6 +43,19 @@
       "redline_status": "existing"
     },
     {
+      "room_id": "bedrock/index",
+      "label": "index",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 2,
+      "max_modules": 35,
+      "public_symbol_count": 1,
+      "breaker_count": 0,
+      "topological_rank": 0,
+      "redline_status": "existing"
+    },
+    {
       "room_id": "bedrock/local",
       "label": "local",
       "member_id": ".",
@@ -79,6 +92,13 @@
       "thickness_px": 2
     },
     {
+      "wall_id": "wall:bedrock/index:envelope",
+      "room_id": "bedrock/index",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
       "wall_id": "wall:bedrock/local:envelope",
       "room_id": "bedrock/local",
       "adjacent_room_id": "",
@@ -96,6 +116,13 @@
       "wall_id": "wall:bedrock/aws|bedrock/domain",
       "room_id": "bedrock/aws",
       "adjacent_room_id": "bedrock/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:bedrock/domain|bedrock/index",
+      "room_id": "bedrock/domain",
+      "adjacent_room_id": "bedrock/index",
       "rating": "compartment_wall",
       "thickness_px": 2
     },
@@ -981,6 +1008,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "bedrock/index::in:LanceHybridIndex",
+      "room_id": "bedrock/index",
+      "symbol_name": "LanceHybridIndex",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "bedrock/local::in:LocalCasArtifactLake",
       "room_id": "bedrock/local",
       "symbol_name": "LocalCasArtifactLake",
@@ -1007,6 +1042,14 @@
     {
       "pin_id": "bedrock/aws::out:bedrock/domain",
       "room_id": "bedrock/aws",
+      "symbol_name": "out->bedrock/domain",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/index::out:bedrock/domain",
+      "room_id": "bedrock/index",
       "symbol_name": "out->bedrock/domain",
       "direction": "outbound_port",
       "has_circuit_breaker": true,
@@ -1231,6 +1274,20 @@
       "redline_status": "existing"
     },
     {
+      "bus_id": "bedrock/index->bedrock/domain",
+      "source_room": "bedrock/index",
+      "target_room": "bedrock/domain",
+      "port_symbols": [
+        "HybridSearchHit",
+        "IndexedPassage",
+        "ProvenanceSpan",
+        "is_valid_byte_span"
+      ],
+      "call_count": 5,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
       "bus_id": "bedrock/local->bedrock/domain",
       "source_room": "bedrock/local",
       "target_room": "bedrock/domain",
@@ -1297,6 +1354,27 @@
       "redline_status": "existing"
     },
     {
+      "riser_id": "bedrock/index=>riser:external_package:jezz",
+      "room_id": "bedrock/index",
+      "kind": "external_package",
+      "target_name": "jezz",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "bedrock/index=>riser:external_package:lancedb",
+      "room_id": "bedrock/index",
+      "kind": "external_package",
+      "target_name": "lancedb",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "bedrock/index=>riser:external_package:pydantic",
+      "room_id": "bedrock/index",
+      "kind": "external_package",
+      "target_name": "pydantic",
+      "redline_status": "existing"
+    },
+    {
       "riser_id": "bedrock/local=>riser:database_io:sqlite3",
       "room_id": "bedrock/local",
       "kind": "database_io",
@@ -1320,5 +1398,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:c2e28a451b92ffe1af888bd0f9d595994eb8387d0a92b2d3fa892e288de04461"
+  "netlist_digest": "sha256:66527db848d1f9c2834f681ce7610e63843f3b114b7d30a74add1068a06789c6"
 }
