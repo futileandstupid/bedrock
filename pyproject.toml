@@ -3,23 +3,31 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ledger-starter"
+name = "bedrock"
 version = "0.1.0"
-description = "JBC Edition 1.3 compliant Python starter with closed Pydantic schemas, Z3-provable contracts, and Hypothesis properties."
+description = "Domain-agnostic content-addressed artifact lake, CAS operational state, and hybrid retrieval index substrate governed by JBC Edition 1.3."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = [
-    "icontract>=2.7.0",
-    "pydantic>=2.10.0",
+    "icontract>=2.7.3",
+    "jezz>=0.9.3",
+    "pydantic>=2.14.4",
 ]
+
+[tool.uv.sources]
+jezz = { git = "https://github.com/futileandstupid/jezz.git", tag = "v0.9.3" }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bedrock"]
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.100.0",
-    "mypy>=1.14.0",
-    "pytest>=8.3.0",
-    "ruff>=0.9.0",
+    "hypothesis>=6.170.32",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
 ]
 
 [tool.pytest.ini_options]
@@ -30,7 +38,7 @@ strict_markers = true
 [tool.mypy]
 python_version = "3.14"
 mypy_path = ["src"]
-packages = ["ledger_starter", "tests"]
+packages = ["bedrock", "tests"]
 strict = true
 plugins = ["pydantic.mypy"]
 
@@ -40,6 +48,18 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.coverage.run]
+source = ["bedrock"]
+branch = false
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "^\\s*\\.\\.\\.\\s*$",
+    "if __name__ == .__main__.:",
+]
 
 [tool.jezz.models]
 default = "google:gemini-3.8-flash"

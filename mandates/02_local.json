@@ -1,0 +1,51 @@
+{
+  "mandate_id": "MND-BEDROCK-02-LOCAL",
+  "title": "Slice 2 — Local ContainedPath CAS Lake and SQLite Operational State Adapters",
+  "objective": "Implement offline-capable local ContainedPath content-addressed filesystem lake, WAL-mode SQLite operational state store enforcing optimistic CAS, and shared port-conformance Hypothesis tests.",
+  "invariants": [
+    {
+      "invariant_id": "INV-005",
+      "statement": "Local CAS blob storage verifies SHA-256 integrity on every read and deduplicates identical content writes under ContainedPath confinement.",
+      "verification_symbol": "bedrock.local.cas_lake.LocalCasArtifactLake"
+    },
+    {
+      "invariant_id": "INV-006",
+      "statement": "Local SQLite operational state rejects stale expected_version writes with CasConflictError and enforces the 256 KiB inline payload ceiling.",
+      "verification_symbol": "bedrock.local.sqlite_state.LocalSqliteStateStore"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_local_adapters",
+      "owned_files": [
+        "src/bedrock/local/__init__.py",
+        "src/bedrock/local/cas_lake.py",
+        "src/bedrock/local/sqlite_state.py"
+      ],
+      "contract_symbols": [
+        "bedrock.local.cas_lake.LocalCasArtifactLake",
+        "bedrock.local.sqlite_state.LocalSqliteStateStore"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_local_tests",
+      "owned_files": [
+        "tests/test_local_adapters.py"
+      ],
+      "contract_symbols": [
+        "test_local_cas_lake_roundtrip_and_spill",
+        "test_local_sqlite_cas_monotonicity_and_conflict"
+      ],
+      "depends_on": [
+        "scope_local_adapters"
+      ]
+    }
+  ],
+  "required_dependencies": [],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Cloud network calls inside bedrock.local."
+  ],
+  "open_ambiguities": []
+}
