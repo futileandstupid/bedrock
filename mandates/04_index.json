@@ -1,0 +1,51 @@
+{
+  "mandate_id": "MND-BEDROCK-04-INDEX",
+  "title": "Slice 4 — LanceDB Local and S3-Backed Hybrid BM25 + Vector Retrieval Index",
+  "objective": "Implement LanceDB-backed HybridIndexPort combining lexical BM25 and vector similarity search while enforcing ProvenanceSpan closure back to ArtifactLakePort.",
+  "invariants": [
+    {
+      "invariant_id": "INV-008",
+      "statement": "Every indexed passage and hybrid search hit preserves a validated ProvenanceSpan resolving deterministically to an ArtifactLakePort digest and byte range.",
+      "verification_symbol": "bedrock.index.lance_store.LanceHybridIndex"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_index_adapter",
+      "owned_files": [
+        "src/bedrock/index/__init__.py",
+        "src/bedrock/index/lance_store.py"
+      ],
+      "contract_symbols": [
+        "bedrock.index.lance_store.LanceHybridIndex"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_index_tests",
+      "owned_files": [
+        "tests/test_hybrid_index.py"
+      ],
+      "contract_symbols": [
+        "test_hybrid_index_provenance_and_ranking"
+      ],
+      "depends_on": [
+        "scope_index_adapter"
+      ]
+    }
+  ],
+  "required_dependencies": [
+    {
+      "package": "lancedb",
+      "version_constraint": ">=0.20.0",
+      "scope": "runtime",
+      "import_root": "lancedb",
+      "ecosystem": "python"
+    }
+  ],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Always-on external vector database clusters."
+  ],
+  "open_ambiguities": []
+}

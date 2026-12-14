@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "sealed_mandates": [
+    {
+      "mandate_id": "MND-BEDROCK-01-DOMAIN",
+      "title": "Slice 1 — Bedrock Domain Schemas, Z3 Kernels, Manifest Planner, and Ports",
+      "artifact_digest": "d2a783c2743b491d7d3773e4ecea48752b7106076d5be905feb90b3ba5b7f5e0",
+      "invariants": [
+        "INV-001 (bedrock.domain.uris.verify_content_sha256): Every content-addressed blob digest verifies strictly against lowercase 64-character SHA-256 hex digests across put and get boundaries.",
+        "INV-002 (bedrock.domain.bounds.admits_cas_transition): Optimistic compare-and-swap transitions admit writes exclusively when current_version equals expected_version and advance version monotonically by 1.",
+        "INV-003 (bedrock.domain.bounds.is_valid_byte_span): Provenance byte spans enforce 0 <= start_byte <= end_byte <= total_bytes across all indexed passage references.",
+        "INV-004 (bedrock.domain.manifest.plan_bedrock_reconciliation): Dry-run AWS drift planning emits exclusively non-destructive S3 PublicAccessBlock, SSE, versioning, and DynamoDB PAY_PER_REQUEST convergence actions."
+      ],
+      "contract_symbols": [
+        "bedrock.domain.bounds.clamp_timeout_sec",
+        "bedrock.domain.bounds.clamp_spill_preview_bytes",
+        "bedrock.domain.bounds.fits_inline_state_budget",
+        "bedrock.domain.bounds.is_valid_byte_span",
+        "bedrock.domain.bounds.admits_cas_transition",
+        "bedrock.domain.bounds.next_cas_version",
+        "bedrock.domain.uris.parse_credential_vault_uri",
+        "bedrock.domain.uris.verify_content_sha256",
+        "bedrock.domain.manifest.plan_bedrock_reconciliation",
+        "bedrock.domain.ports.ArtifactLakePort",
+        "bedrock.domain.ports.OperationalStatePort",
+        "bedrock.domain.ports.HybridIndexPort",
+        "test_clamp_timeout_sec_idempotent_and_bounded",
+        "test_cas_and_span_z3_invariants",
+        "test_vault_uri_and_manifest_reconciliation_plan"
+      ]
+    }
+  ],
+  "architectural_notes": [],
+  "falsified_paths": []
+}

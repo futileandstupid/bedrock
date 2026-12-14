@@ -1,0 +1,56 @@
+{
+  "mandate_id": "MND-BEDROCK-03-AWS",
+  "title": "Slice 3 — AWS S3 Lake, DynamoDB Single-Table State, and Bootstrap Reconciler",
+  "objective": "Implement boto3-backed S3 ArtifactLakePort, DynamoDB PAY_PER_REQUEST OperationalStatePort with conditional CAS expressions, and dry-run/apply resource bootstrap reconciler.",
+  "invariants": [
+    {
+      "invariant_id": "INV-007",
+      "statement": "AWS S3 and DynamoDB adapters enforce clamped SDK timeouts, SHA-256 verification, conditional version writes, and dry-run-by-default reconciliation.",
+      "verification_symbol": "bedrock.aws.reconciler.execute_aws_reconciliation"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_aws_adapters",
+      "owned_files": [
+        "src/bedrock/aws/__init__.py",
+        "src/bedrock/aws/s3_lake.py",
+        "src/bedrock/aws/dynamo_state.py",
+        "src/bedrock/aws/reconciler.py"
+      ],
+      "contract_symbols": [
+        "bedrock.aws.s3_lake.S3ArtifactLake",
+        "bedrock.aws.dynamo_state.DynamoOperationalStateStore",
+        "bedrock.aws.reconciler.execute_aws_reconciliation"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_aws_tests",
+      "owned_files": [
+        "tests/test_aws_adapters.py"
+      ],
+      "contract_symbols": [
+        "test_s3_and_dynamo_contract_fakes",
+        "test_aws_reconciler_dry_run_vs_apply"
+      ],
+      "depends_on": [
+        "scope_aws_adapters"
+      ]
+    }
+  ],
+  "required_dependencies": [
+    {
+      "package": "boto3",
+      "version_constraint": ">=1.36.0",
+      "scope": "runtime",
+      "import_root": "boto3",
+      "ecosystem": "python"
+    }
+  ],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Destructive bucket or table deletion operations."
+  ],
+  "open_ambiguities": []
+}

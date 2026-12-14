@@ -1,0 +1,78 @@
+{
+  "mandate_id": "MND-BEDROCK-01-DOMAIN",
+  "title": "Slice 1 — Bedrock Domain Schemas, Z3 Kernels, Manifest Planner, and Ports",
+  "objective": "Implement pure frozen Pydantic v2 schemas, Z3-proved numeric/span/CAS bounds, vault URI parser, dry-run TOML reconciliation planner, and hexagonal storage/index port protocols in bedrock.domain.",
+  "invariants": [
+    {
+      "invariant_id": "INV-001",
+      "statement": "Every content-addressed blob digest verifies strictly against lowercase 64-character SHA-256 hex digests across put and get boundaries.",
+      "verification_symbol": "bedrock.domain.uris.verify_content_sha256"
+    },
+    {
+      "invariant_id": "INV-002",
+      "statement": "Optimistic compare-and-swap transitions admit writes exclusively when current_version equals expected_version and advance version monotonically by 1.",
+      "verification_symbol": "bedrock.domain.bounds.admits_cas_transition"
+    },
+    {
+      "invariant_id": "INV-003",
+      "statement": "Provenance byte spans enforce 0 <= start_byte <= end_byte <= total_bytes across all indexed passage references.",
+      "verification_symbol": "bedrock.domain.bounds.is_valid_byte_span"
+    },
+    {
+      "invariant_id": "INV-004",
+      "statement": "Dry-run AWS drift planning emits exclusively non-destructive S3 PublicAccessBlock, SSE, versioning, and DynamoDB PAY_PER_REQUEST convergence actions.",
+      "verification_symbol": "bedrock.domain.manifest.plan_bedrock_reconciliation"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_domain_core",
+      "owned_files": [
+        "src/bedrock/__init__.py",
+        "src/bedrock/domain/__init__.py",
+        "src/bedrock/domain/bounds.py",
+        "src/bedrock/domain/uris.py",
+        "src/bedrock/domain/schemas.py",
+        "src/bedrock/domain/manifest.py",
+        "src/bedrock/domain/ports.py"
+      ],
+      "contract_symbols": [
+        "bedrock.domain.bounds.clamp_timeout_sec",
+        "bedrock.domain.bounds.clamp_spill_preview_bytes",
+        "bedrock.domain.bounds.fits_inline_state_budget",
+        "bedrock.domain.bounds.is_valid_byte_span",
+        "bedrock.domain.bounds.admits_cas_transition",
+        "bedrock.domain.bounds.next_cas_version",
+        "bedrock.domain.uris.parse_credential_vault_uri",
+        "bedrock.domain.uris.verify_content_sha256",
+        "bedrock.domain.manifest.plan_bedrock_reconciliation",
+        "bedrock.domain.ports.ArtifactLakePort",
+        "bedrock.domain.ports.OperationalStatePort",
+        "bedrock.domain.ports.HybridIndexPort"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_domain_tests",
+      "owned_files": [
+        "tests/test_bounds.py",
+        "tests/test_domain_contracts.py"
+      ],
+      "contract_symbols": [
+        "test_clamp_timeout_sec_idempotent_and_bounded",
+        "test_cas_and_span_z3_invariants",
+        "test_vault_uri_and_manifest_reconciliation_plan"
+      ],
+      "depends_on": [
+        "scope_domain_core"
+      ]
+    }
+  ],
+  "required_dependencies": [],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Importing alloy schemas or agent orchestration runtimes into bedrock.",
+    "Executing live network calls inside bedrock.domain."
+  ],
+  "open_ambiguities": []
+}

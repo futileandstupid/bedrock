@@ -1,0 +1,491 @@
+{
+  "charter_id": "CHR-BEDROCK-01",
+  "title": "Bedrock Persistence, Artifact Lake, and Hybrid Index Substrate",
+  "vision": "Domain-agnostic rank-1 persistence substrate implementing content-addressed S3 and local CAS artifact lakes, DynamoDB and SQLite optimistic-CAS operational state stores, LanceDB hybrid BM25 and vector retrieval indexes, and a declarative dry-run/apply AWS resource reconciler.",
+  "reality_probe": {
+    "detected_manifests": [
+      "pyproject.toml"
+    ],
+    "detected_languages": [
+      "python"
+    ],
+    "existing_prod_modules": 3,
+    "declared_dependencies": [
+      "hypothesis",
+      "icontract",
+      "jezz",
+      "mypy",
+      "pydantic",
+      "pytest",
+      "pytest_cov",
+      "ruff"
+    ],
+    "available_binaries": [],
+    "missing_binaries": [],
+    "verified_packages": [],
+    "missing_packages": [],
+    "evidence_digest": "sha256:60e4135244ace670dc326e005e924d16a34daa6f9c074868418b47c7bc51542a"
+  },
+  "detected_triggers": [
+    "external_boundary",
+    "universal"
+  ],
+  "resolutions": [
+    {
+      "axis": "domain_ontology",
+      "summary": "Three orthogonal hexagonal ports (ArtifactLakePort, OperationalStatePort, HybridIndexPort) enforcing SHA-256 content addressing, monotonic optimistic CAS version transitions, and provenance byte-span closure.",
+      "decided_constraints": [
+        "Three orthogonal hexagonal ports (ArtifactLakePort, OperationalStatePort, HybridIndexPort) enforcing SHA-256 content addressing, monotonic optimistic CAS version transitions, and provenance byte-span closure."
+      ]
+    },
+    {
+      "axis": "hazard_mutation_policy",
+      "summary": "Zero hardcoded paths or account identifiers; dry-run-by-default AWS reconciliation with PublicAccessBlock, SSE, deletion protection, clamped [1, 60]s timeouts, and pass/keychain/op/env vault URI schemes.",
+      "decided_constraints": [
+        "Zero hardcoded paths or account identifiers; dry-run-by-default AWS reconciliation with PublicAccessBlock, SSE, deletion protection, clamped [1, 60]s timeouts, and pass/keychain/op/env vault URI schemes."
+      ]
+    },
+    {
+      "axis": "scope_and_exclusions",
+      "summary": "Five sequential mandate slices (domain, local, aws, index, gateway) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories.",
+      "decided_constraints": [
+        "Five sequential mandate slices (domain, local, aws, index, gateway) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories."
+      ]
+    }
+  ],
+  "hazard_policy": {
+    "mutation_posture": "read_only",
+    "allowed_uri_schemes": [
+      "pass",
+      "keychain",
+      "op",
+      "env"
+    ],
+    "requires_rollback_journal": false,
+    "rate_or_timeout_bound_sec": 60
+  },
+  "scope_exclusions": [
+    "Upward imports from alloy or agent repositories.",
+    "Bundled Terraform, CDK, or Pulumi runtimes.",
+    "Always-on RDS or OpenSearch clusters."
+  ],
+  "mandate_queue": [
+    {
+      "mandate_id": "MND-BEDROCK-01-DOMAIN",
+      "title": "Slice 1 — Bedrock Domain Schemas, Z3 Kernels, Manifest Planner, and Ports",
+      "objective": "Implement pure frozen Pydantic v2 schemas, Z3-proved numeric/span/CAS bounds, vault URI parser, dry-run TOML reconciliation planner, and hexagonal storage/index port protocols in bedrock.domain.",
+      "invariants": [
+        {
+          "invariant_id": "INV-001",
+          "statement": "Every content-addressed blob digest verifies strictly against lowercase 64-character SHA-256 hex digests across put and get boundaries.",
+          "verification_symbol": "bedrock.domain.uris.verify_content_sha256"
+        },
+        {
+          "invariant_id": "INV-002",
+          "statement": "Optimistic compare-and-swap transitions admit writes exclusively when current_version equals expected_version and advance version monotonically by 1.",
+          "verification_symbol": "bedrock.domain.bounds.admits_cas_transition"
+        },
+        {
+          "invariant_id": "INV-003",
+          "statement": "Provenance byte spans enforce 0 <= start_byte <= end_byte <= total_bytes across all indexed passage references.",
+          "verification_symbol": "bedrock.domain.bounds.is_valid_byte_span"
+        },
+        {
+          "invariant_id": "INV-004",
+          "statement": "Dry-run AWS drift planning emits exclusively non-destructive S3 PublicAccessBlock, SSE, versioning, and DynamoDB PAY_PER_REQUEST convergence actions.",
+          "verification_symbol": "bedrock.domain.manifest.plan_bedrock_reconciliation"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_domain_core",
+          "owned_files": [
+            "src/bedrock/__init__.py",
+            "src/bedrock/domain/__init__.py",
+            "src/bedrock/domain/bounds.py",
+            "src/bedrock/domain/manifest.py",
+            "src/bedrock/domain/ports.py",
+            "src/bedrock/domain/schemas.py",
+            "src/bedrock/domain/uris.py"
+          ],
+          "contract_symbols": [
+            "bedrock.domain.bounds.clamp_timeout_sec",
+            "bedrock.domain.bounds.clamp_spill_preview_bytes",
+            "bedrock.domain.bounds.fits_inline_state_budget",
+            "bedrock.domain.bounds.is_valid_byte_span",
+            "bedrock.domain.bounds.admits_cas_transition",
+            "bedrock.domain.bounds.next_cas_version",
+            "bedrock.domain.uris.parse_credential_vault_uri",
+            "bedrock.domain.uris.verify_content_sha256",
+            "bedrock.domain.manifest.plan_bedrock_reconciliation",
+            "bedrock.domain.ports.ArtifactLakePort",
+            "bedrock.domain.ports.OperationalStatePort",
+            "bedrock.domain.ports.HybridIndexPort"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_domain_tests",
+          "owned_files": [
+            "tests/test_bounds.py",
+            "tests/test_domain_contracts.py"
+          ],
+          "contract_symbols": [
+            "test_clamp_timeout_sec_idempotent_and_bounded",
+            "test_cas_and_span_z3_invariants",
+            "test_vault_uri_and_manifest_reconciliation_plan"
+          ],
+          "depends_on": [
+            "scope_domain_core"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Importing alloy schemas or agent orchestration runtimes into bedrock.",
+        "Executing live network calls inside bedrock.domain."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-BEDROCK-02-LOCAL",
+      "title": "Slice 2 — Local ContainedPath CAS Lake and SQLite Operational State Adapters",
+      "objective": "Implement offline-capable local ContainedPath content-addressed filesystem lake, WAL-mode SQLite operational state store enforcing optimistic CAS, and shared port-conformance Hypothesis tests.",
+      "invariants": [
+        {
+          "invariant_id": "INV-005",
+          "statement": "Local CAS blob storage verifies SHA-256 integrity on every read and deduplicates identical content writes under ContainedPath confinement.",
+          "verification_symbol": "bedrock.local.cas_lake.LocalCasArtifactLake"
+        },
+        {
+          "invariant_id": "INV-006",
+          "statement": "Local SQLite operational state rejects stale expected_version writes with CasConflictError and enforces the 256 KiB inline payload ceiling.",
+          "verification_symbol": "bedrock.local.sqlite_state.LocalSqliteStateStore"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_local_adapters",
+          "owned_files": [
+            "src/bedrock/local/__init__.py",
+            "src/bedrock/local/cas_lake.py",
+            "src/bedrock/local/sqlite_state.py"
+          ],
+          "contract_symbols": [
+            "bedrock.local.cas_lake.LocalCasArtifactLake",
+            "bedrock.local.sqlite_state.LocalSqliteStateStore"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_local_tests",
+          "owned_files": [
+            "tests/test_local_adapters.py"
+          ],
+          "contract_symbols": [
+            "test_local_cas_lake_roundtrip_and_spill",
+            "test_local_sqlite_cas_monotonicity_and_conflict"
+          ],
+          "depends_on": [
+            "scope_local_adapters"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Cloud network calls inside bedrock.local."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-BEDROCK-03-AWS",
+      "title": "Slice 3 — AWS S3 Lake, DynamoDB Single-Table State, and Bootstrap Reconciler",
+      "objective": "Implement boto3-backed S3 ArtifactLakePort, DynamoDB PAY_PER_REQUEST OperationalStatePort with conditional CAS expressions, and dry-run/apply resource bootstrap reconciler.",
+      "invariants": [
+        {
+          "invariant_id": "INV-007",
+          "statement": "AWS S3 and DynamoDB adapters enforce clamped SDK timeouts, SHA-256 verification, conditional version writes, and dry-run-by-default reconciliation.",
+          "verification_symbol": "bedrock.aws.reconciler.execute_aws_reconciliation"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_aws_adapters",
+          "owned_files": [
+            "src/bedrock/aws/__init__.py",
+            "src/bedrock/aws/dynamo_state.py",
+            "src/bedrock/aws/reconciler.py",
+            "src/bedrock/aws/s3_lake.py"
+          ],
+          "contract_symbols": [
+            "bedrock.aws.s3_lake.S3ArtifactLake",
+            "bedrock.aws.dynamo_state.DynamoOperationalStateStore",
+            "bedrock.aws.reconciler.execute_aws_reconciliation"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_aws_tests",
+          "owned_files": [
+            "tests/test_aws_adapters.py"
+          ],
+          "contract_symbols": [
+            "test_s3_and_dynamo_contract_fakes",
+            "test_aws_reconciler_dry_run_vs_apply"
+          ],
+          "depends_on": [
+            "scope_aws_adapters"
+          ]
+        }
+      ],
+      "required_dependencies": [
+        {
+          "package": "boto3",
+          "version_constraint": ">=1.36.0",
+          "scope": "runtime",
+          "import_root": "boto3",
+          "ecosystem": "python"
+        }
+      ],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Destructive bucket or table deletion operations."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-BEDROCK-04-INDEX",
+      "title": "Slice 4 — LanceDB Local and S3-Backed Hybrid BM25 + Vector Retrieval Index",
+      "objective": "Implement LanceDB-backed HybridIndexPort combining lexical BM25 and vector similarity search while enforcing ProvenanceSpan closure back to ArtifactLakePort.",
+      "invariants": [
+        {
+          "invariant_id": "INV-008",
+          "statement": "Every indexed passage and hybrid search hit preserves a validated ProvenanceSpan resolving deterministically to an ArtifactLakePort digest and byte range.",
+          "verification_symbol": "bedrock.index.lance_store.LanceHybridIndex"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_index_adapter",
+          "owned_files": [
+            "src/bedrock/index/__init__.py",
+            "src/bedrock/index/lance_store.py"
+          ],
+          "contract_symbols": [
+            "bedrock.index.lance_store.LanceHybridIndex"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_index_tests",
+          "owned_files": [
+            "tests/test_hybrid_index.py"
+          ],
+          "contract_symbols": [
+            "test_hybrid_index_provenance_and_ranking"
+          ],
+          "depends_on": [
+            "scope_index_adapter"
+          ]
+        }
+      ],
+      "required_dependencies": [
+        {
+          "package": "lancedb",
+          "version_constraint": ">=0.20.0",
+          "scope": "runtime",
+          "import_root": "lancedb",
+          "ecosystem": "python"
+        }
+      ],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Always-on external vector database clusters."
+      ],
+      "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-BEDROCK-05-GATEWAY",
+      "title": "Slice 5 — Bedrock CLI Gateway and Workspace Occupancy Seal",
+      "objective": "Expose zero-print stream-injected bedrock CLI commands (status, reconcile, seal) and seal workspace blueprint.json and dossier.json.",
+      "invariants": [
+        {
+          "invariant_id": "INV-009",
+          "statement": "The bedrock CLI executes status and dry-run reconcile without mutating cloud state unless --apply is explicitly supplied.",
+          "verification_symbol": "bedrock.gateway.cli.run_bedrock_cli"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_cli_gateway",
+          "owned_files": [
+            "src/bedrock/gateway/__init__.py",
+            "src/bedrock/gateway/cli.py"
+          ],
+          "contract_symbols": [
+            "bedrock.gateway.cli.run_bedrock_cli"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_cli_tests",
+          "owned_files": [
+            "tests/test_gateway_cli.py"
+          ],
+          "contract_symbols": [
+            "test_bedrock_cli_dry_run_and_apply_gate"
+          ],
+          "depends_on": [
+            "scope_cli_gateway"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Downstream alloy consumer migration (tracked separately after bedrock v0.1.0 release)."
+      ],
+      "open_ambiguities": []
+    }
+  ],
+  "mandate_dependencies": [],
+  "lot_line_assessments": [
+    {
+      "mandate_id": "MND-BEDROCK-01-DOMAIN",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 7,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 6,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 1,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "external_boundary",
+        "sensitive_context",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [
+        "sensitive_context"
+      ],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-BEDROCK-02-LOCAL",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 6,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 3,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-BEDROCK-03-AWS",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 7,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 4,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [
+        "boto3"
+      ],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-BEDROCK-04-INDEX",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 5,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 2,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [
+        "lancedb"
+      ],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-BEDROCK-05-GATEWAY",
+      "disposition": "in_package",
+      "existing_prod_modules": 3,
+      "projected_package_modules": 5,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 2,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    }
+  ],
+  "charter_seal": "sha256:403f1febaeebb6a5fc124222fcba10748455c3581ac55154329c43c79a612baa"
+}

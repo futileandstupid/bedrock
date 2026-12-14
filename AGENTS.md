@@ -1,18 +1,18 @@
-# Project Instructions — JBC Edition 1.3 Python Workspace
+# `bedrock` — Statutory Workspace Instructions
 
-## Methodology & Architecture
-- Govern engineering work via **Permit-and-Contract Engineering (`PCE`)** and **Jezz Software Building Code (`JBC` Edition 1.3)**. Never frame deliverables around Agile user stories (`As a ..., I want ...`), "SDD", or Markdown task checklists (`- [ ]`).
-- Maintain strict compartment isolation enforced by [`blueprint.json`](blueprint.json) Layout-vs-Schematic (`LVS`):
-  - **`src/<pkg>/domain/`** — Pure domain logic, closed Pydantic models (`STRICT_FROZEN_CONFIG`: `extra="forbid"`, `frozen=True`, `strict=True`, `allow_inf_nan=False`), `@validate_call` / `@jezz_callable` runtime circuit breakers, and Z3-provable `@icontract` preconditions/postconditions.
-  - **`src/<pkg>/gateway/`** — Untrusted I/O and wire boundary adapters routing strictly through `domain`'s public `__init__.py` barrel exports.
-- Never hardcode host filesystem paths (`JBC-SEC-006`). Compute paths dynamically via `Path(__file__).resolve()`, `importlib.resources`, `tmp_path`, or `ContainedPath.from_parts(...)`.
+## Role & Topological Rank
+`futileandstupid/bedrock` is a rank-1 domain-agnostic persistence substrate governed by **Permit-and-Contract Engineering (`PCE`)** and **Jezz Software Building Code (`JBC` Edition 1.3)**:
+- Zero upward imports from `alloy` or downstream agent/connector repositories.
+- Zero hardcoded filesystem paths (`JBC-SEC-006`) or AWS account IDs/bucket names/ARNs (`JBC-SEC-002`). All local roots derive from `ContainedPath` anchors; all credentials resolve via `SecretUriRef` (`pass://`, `keychain://`, `op://`, `env://`) or operator-supplied TOML manifests.
+
+## Compartment Topology (`src/bedrock/`)
+- `bedrock/domain` — Frozen Pydantic v2 schemas (`STRICT_FROZEN_CONFIG`), Z3-proved byte/span/timeout/CAS kernels, `SecretUriRef` + `BedrockManifest` parser, and `ArtifactLakePort` / `OperationalStatePort` / `HybridIndexPort` protocols.
+- `bedrock/local` — Confined `ContainedPath` CAS filesystem lake and SQLite operational state adapter.
+- `bedrock/aws` — AWS S3 `ArtifactLakePort`, DynamoDB on-demand `OperationalStatePort`, and dry-run/apply bootstrap reconciler.
+- `bedrock/index` — Local NVMe / `s3://`-backed `LanceDB` hybrid BM25 + vector index adapter.
+- `bedrock/gateway` — `bedrock` CLI (`status`, `reconcile [--apply]`, `seal`).
 
 ## Statutory Verification Commands
-- **Native Lint, Strict Types, & Hypothesis Suite:**
-  `uv run ruff check . && uv run mypy . && uv run pytest`
-- **JBC Edition 1.3 Static Inspection:**
-  `uvx --from git+https://github.com/futileandstupid/jezz@v0.9.3 jezz inspect .`
-- **Z3 Deductive Contract Proof Discharge:**
-  `uvx --from git+https://github.com/futileandstupid/jezz@v0.9.3 jezz prove . --require-deductive`
-- **Blueprint CAD & LVS Equivalence Gate (Refresh `blueprint.json` When Modifying Boundaries):**
-  `uvx --from git+https://github.com/futileandstupid/jezz@v0.9.3 jezz blueprint . --verify-target blueprint.json`
+- `uv run ruff check . && uv run ruff format --check . && uv run mypy .`
+- `uv run pytest --cov=bedrock --cov-fail-under=92`
+- `uv run jezz inspect . && uv run jezz prove . && uv run jezz prove . --symbol clamp_timeout_sec --require-deductive && uv run jezz blueprint . --verify-target blueprint.json`

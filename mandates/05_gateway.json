@@ -1,0 +1,43 @@
+{
+  "mandate_id": "MND-BEDROCK-05-GATEWAY",
+  "title": "Slice 5 — Bedrock CLI Gateway and Workspace Occupancy Seal",
+  "objective": "Expose zero-print stream-injected bedrock CLI commands (status, reconcile, seal) and seal workspace blueprint.json and dossier.json.",
+  "invariants": [
+    {
+      "invariant_id": "INV-009",
+      "statement": "The bedrock CLI executes status and dry-run reconcile without mutating cloud state unless --apply is explicitly supplied.",
+      "verification_symbol": "bedrock.gateway.cli.run_bedrock_cli"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_cli_gateway",
+      "owned_files": [
+        "src/bedrock/gateway/__init__.py",
+        "src/bedrock/gateway/cli.py"
+      ],
+      "contract_symbols": [
+        "bedrock.gateway.cli.run_bedrock_cli"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_cli_tests",
+      "owned_files": [
+        "tests/test_gateway_cli.py"
+      ],
+      "contract_symbols": [
+        "test_bedrock_cli_dry_run_and_apply_gate"
+      ],
+      "depends_on": [
+        "scope_cli_gateway"
+      ]
+    }
+  ],
+  "required_dependencies": [],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Downstream alloy consumer migration (tracked separately after bedrock v0.1.0 release)."
+  ],
+  "open_ambiguities": []
+}
