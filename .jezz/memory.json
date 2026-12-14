@@ -43,6 +43,21 @@
         "test_local_cas_lake_roundtrip_and_spill",
         "test_local_sqlite_cas_monotonicity_and_conflict"
       ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-03-AWS",
+      "title": "Slice 3 — AWS S3 Lake, DynamoDB Single-Table State, and Bootstrap Reconciler",
+      "artifact_digest": "f38d1fdb1d4e3c648ab9103295c8bf8968fdc74fb721cbedcff96eea33b61a74",
+      "invariants": [
+        "INV-007 (bedrock.aws.reconciler.execute_aws_reconciliation): AWS S3 and DynamoDB adapters enforce clamped SDK timeouts, SHA-256 verification, conditional version writes, and dry-run-by-default reconciliation."
+      ],
+      "contract_symbols": [
+        "bedrock.aws.s3_lake.S3ArtifactLake",
+        "bedrock.aws.dynamo_state.DynamoOperationalStateStore",
+        "bedrock.aws.reconciler.execute_aws_reconciliation",
+        "test_s3_and_dynamo_contract_fakes",
+        "test_aws_reconciler_dry_run_vs_apply"
+      ]
     }
   ],
   "architectural_notes": [],

@@ -17,6 +17,19 @@
       "redline_status": "existing"
     },
     {
+      "room_id": "bedrock/aws",
+      "label": "aws",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 4,
+      "max_modules": 35,
+      "public_symbol_count": 18,
+      "breaker_count": 2,
+      "topological_rank": 0,
+      "redline_status": "existing"
+    },
+    {
       "room_id": "bedrock/domain",
       "label": "domain",
       "member_id": ".",
@@ -52,6 +65,13 @@
       "thickness_px": 1
     },
     {
+      "wall_id": "wall:bedrock/aws:envelope",
+      "room_id": "bedrock/aws",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
       "wall_id": "wall:bedrock/domain:envelope",
       "room_id": "bedrock/domain",
       "adjacent_room_id": "",
@@ -68,6 +88,13 @@
     {
       "wall_id": "wall:bedrock|bedrock/domain",
       "room_id": "bedrock",
+      "adjacent_room_id": "bedrock/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:bedrock/aws|bedrock/domain",
+      "room_id": "bedrock/aws",
       "adjacent_room_id": "bedrock/domain",
       "rating": "compartment_wall",
       "thickness_px": 2
@@ -365,6 +392,150 @@
       "pin_id": "bedrock::in:verify_content_sha256",
       "room_id": "bedrock",
       "symbol_name": "verify_content_sha256",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:AwsReconciliationReport",
+      "room_id": "bedrock/aws",
+      "symbol_name": "AwsReconciliationReport",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:BoundedByteStream",
+      "room_id": "bedrock/aws",
+      "symbol_name": "BoundedByteStream",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:DynamoAttrValue",
+      "room_id": "bedrock/aws",
+      "symbol_name": "DynamoAttrValue",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:DynamoBillingSummary",
+      "room_id": "bedrock/aws",
+      "symbol_name": "DynamoBillingSummary",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:DynamoDescribeTableEnvelope",
+      "room_id": "bedrock/aws",
+      "symbol_name": "DynamoDescribeTableEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:DynamoGetItemEnvelope",
+      "room_id": "bedrock/aws",
+      "symbol_name": "DynamoGetItemEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:DynamoOperationalStateStore",
+      "room_id": "bedrock/aws",
+      "symbol_name": "DynamoOperationalStateStore",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:DynamoQueryEnvelope",
+      "room_id": "bedrock/aws",
+      "symbol_name": "DynamoQueryEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:DynamoTableBody",
+      "room_id": "bedrock/aws",
+      "symbol_name": "DynamoTableBody",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:S3ArtifactLake",
+      "room_id": "bedrock/aws",
+      "symbol_name": "S3ArtifactLake",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:S3GetObjectEnvelope",
+      "room_id": "bedrock/aws",
+      "symbol_name": "S3GetObjectEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:S3HeadObjectEnvelope",
+      "room_id": "bedrock/aws",
+      "symbol_name": "S3HeadObjectEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:S3PublicAccessBlockEnvelope",
+      "room_id": "bedrock/aws",
+      "symbol_name": "S3PublicAccessBlockEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:S3SseConfigBody",
+      "room_id": "bedrock/aws",
+      "symbol_name": "S3SseConfigBody",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:S3SseDefaultRule",
+      "room_id": "bedrock/aws",
+      "symbol_name": "S3SseDefaultRule",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:S3SseEnvelope",
+      "room_id": "bedrock/aws",
+      "symbol_name": "S3SseEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:S3VersioningEnvelope",
+      "room_id": "bedrock/aws",
+      "symbol_name": "S3VersioningEnvelope",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/aws::in:execute_aws_reconciliation",
+      "room_id": "bedrock/aws",
+      "symbol_name": "execute_aws_reconciliation",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -834,6 +1005,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "bedrock/aws::out:bedrock/domain",
+      "room_id": "bedrock/aws",
+      "symbol_name": "out->bedrock/domain",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "bedrock/local::out:bedrock/domain",
       "room_id": "bedrock/local",
       "symbol_name": "out->bedrock/domain",
@@ -843,6 +1022,18 @@
     }
   ],
   "circuit_breakers": [
+    {
+      "breaker_id": "bedrock/aws::cb:AwsReconciliationReport",
+      "room_id": "bedrock/aws",
+      "symbol_name": "AwsReconciliationReport",
+      "guard_kind": "strict_schema"
+    },
+    {
+      "breaker_id": "bedrock/aws::cb:execute_aws_reconciliation",
+      "room_id": "bedrock/aws",
+      "symbol_name": "execute_aws_reconciliation",
+      "guard_kind": "jezz_callable"
+    },
     {
       "breaker_id": "bedrock/domain::cb:ArtifactRef",
       "room_id": "bedrock/domain",
@@ -1017,6 +1208,29 @@
       "redline_status": "existing"
     },
     {
+      "bus_id": "bedrock/aws->bedrock/domain",
+      "source_room": "bedrock/aws",
+      "target_room": "bedrock/domain",
+      "port_symbols": [
+        "ArtifactRef",
+        "ArtifactWriteReceipt",
+        "CasConflictError",
+        "ObservedAwsFootprint",
+        "ToolOutputSpillReceipt",
+        "VersionedStateRecord",
+        "clamp_spill_preview_bytes",
+        "clamp_timeout_sec",
+        "compute_sha256_hex",
+        "fits_inline_state_budget",
+        "next_cas_version",
+        "plan_bedrock_reconciliation",
+        "verify_content_sha256"
+      ],
+      "call_count": 18,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
+    },
+    {
       "bus_id": "bedrock/local->bedrock/domain",
       "source_room": "bedrock/local",
       "target_room": "bedrock/domain",
@@ -1040,6 +1254,27 @@
     }
   ],
   "external_risers": [
+    {
+      "riser_id": "bedrock/aws=>riser:external_package:boto3",
+      "room_id": "bedrock/aws",
+      "kind": "external_package",
+      "target_name": "boto3",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "bedrock/aws=>riser:external_package:jezz",
+      "room_id": "bedrock/aws",
+      "kind": "external_package",
+      "target_name": "jezz",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "bedrock/aws=>riser:external_package:pydantic",
+      "room_id": "bedrock/aws",
+      "kind": "external_package",
+      "target_name": "pydantic",
+      "redline_status": "existing"
+    },
     {
       "riser_id": "bedrock/domain=>riser:external_package:icontract",
       "room_id": "bedrock/domain",
@@ -1085,5 +1320,5 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:870eec9c1769bbbe5ceae0a2b48f094b3cbacd7c5dd3e2b142214272d5f26204"
+  "netlist_digest": "sha256:c2e28a451b92ffe1af888bd0f9d595994eb8387d0a92b2d3fa892e288de04461"
 }
