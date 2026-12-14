@@ -70,6 +70,18 @@
         "bedrock.index.lance_store.LanceHybridIndex",
         "test_hybrid_index_provenance_and_ranking"
       ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-05-GATEWAY",
+      "title": "Slice 5 — Bedrock CLI Gateway and Workspace Occupancy Seal",
+      "artifact_digest": "0047cfc706137ba7ba4285a0fd839c2de441475fdc1f394c7023658f4a41c4ae",
+      "invariants": [
+        "INV-009 (bedrock.gateway.cli.run_bedrock_cli): The bedrock CLI executes status and dry-run reconcile without mutating cloud state unless --apply is explicitly supplied."
+      ],
+      "contract_symbols": [
+        "bedrock.gateway.cli.run_bedrock_cli",
+        "test_bedrock_cli_dry_run_and_apply_gate"
+      ]
     }
   ],
   "architectural_notes": [],
