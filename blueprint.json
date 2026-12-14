@@ -1,6 +1,6 @@
 {
   "schema_version": "1.3",
-  "title": "futileandstupid/bedrock",
+  "title": "bedrock Blueprint",
   "profile": "standard",
   "rooms": [
     {
@@ -28,6 +28,19 @@
       "breaker_count": 27,
       "topological_rank": 1,
       "redline_status": "existing"
+    },
+    {
+      "room_id": "bedrock/local",
+      "label": "local",
+      "member_id": ".",
+      "language": "python",
+      "wall_rating": "compartment_wall",
+      "module_count": 3,
+      "max_modules": 35,
+      "public_symbol_count": 2,
+      "breaker_count": 0,
+      "topological_rank": 0,
+      "redline_status": "existing"
     }
   ],
   "walls": [
@@ -46,9 +59,23 @@
       "thickness_px": 2
     },
     {
+      "wall_id": "wall:bedrock/local:envelope",
+      "room_id": "bedrock/local",
+      "adjacent_room_id": "",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
       "wall_id": "wall:bedrock|bedrock/domain",
       "room_id": "bedrock",
       "adjacent_room_id": "bedrock/domain",
+      "rating": "compartment_wall",
+      "thickness_px": 2
+    },
+    {
+      "wall_id": "wall:bedrock/domain|bedrock/local",
+      "room_id": "bedrock/domain",
+      "adjacent_room_id": "bedrock/local",
       "rating": "compartment_wall",
       "thickness_px": 2
     }
@@ -783,8 +810,32 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "bedrock/local::in:LocalCasArtifactLake",
+      "room_id": "bedrock/local",
+      "symbol_name": "LocalCasArtifactLake",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/local::in:LocalSqliteStateStore",
+      "room_id": "bedrock/local",
+      "symbol_name": "LocalSqliteStateStore",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "bedrock::out:bedrock/domain",
       "room_id": "bedrock",
+      "symbol_name": "out->bedrock/domain",
+      "direction": "outbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/local::out:bedrock/domain",
+      "room_id": "bedrock/local",
       "symbol_name": "out->bedrock/domain",
       "direction": "outbound_port",
       "has_circuit_breaker": true,
@@ -964,6 +1015,28 @@
       "call_count": 0,
       "has_breaker_guard": true,
       "redline_status": "existing"
+    },
+    {
+      "bus_id": "bedrock/local->bedrock/domain",
+      "source_room": "bedrock/local",
+      "target_room": "bedrock/domain",
+      "port_symbols": [
+        "ArtifactRef",
+        "ArtifactWriteReceipt",
+        "CasConflictError",
+        "ToolOutputSpillReceipt",
+        "VersionedStateRecord",
+        "admits_cas_transition",
+        "clamp_spill_preview_bytes",
+        "clamp_timeout_sec",
+        "compute_sha256_hex",
+        "fits_inline_state_budget",
+        "next_cas_version",
+        "verify_content_sha256"
+      ],
+      "call_count": 18,
+      "has_breaker_guard": true,
+      "redline_status": "existing"
     }
   ],
   "external_risers": [
@@ -987,9 +1060,30 @@
       "kind": "external_package",
       "target_name": "pydantic",
       "redline_status": "existing"
+    },
+    {
+      "riser_id": "bedrock/local=>riser:database_io:sqlite3",
+      "room_id": "bedrock/local",
+      "kind": "database_io",
+      "target_name": "sqlite3",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "bedrock/local=>riser:external_package:jezz",
+      "room_id": "bedrock/local",
+      "kind": "external_package",
+      "target_name": "jezz",
+      "redline_status": "existing"
+    },
+    {
+      "riser_id": "bedrock/local=>riser:external_package:pydantic",
+      "room_id": "bedrock/local",
+      "kind": "external_package",
+      "target_name": "pydantic",
+      "redline_status": "existing"
     }
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:6a8a5d2a5b665c14c584f797bfb7960cbe2cb8ade2f58fc2fff57aac15082c66"
+  "netlist_digest": "sha256:870eec9c1769bbbe5ceae0a2b48f094b3cbacd7c5dd3e2b142214272d5f26204"
 }

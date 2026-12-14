@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-BEDROCK-02-LOCAL",
+  "mandate_id": "MND-BEDROCK-02-LOCAL",
+  "head_sha": "9e32bcc0bc58883b75f6988795ea3e8035333dac",
+  "red_attestation_digest": "sha256:53f57e6f6f3b37f719752d312bec03bd30e6d0ca265728d2cc3a4ef4666dd5eb",
+  "green_test_digest": "sha256:3dd8784af700a2cab4c5e4847cf9522307fd103b41312fe7a0502c053c276232",
+  "artifact_digest": "sha256:f5ae35af596a058994115f8b8b89adc7eff06217610b8955bf17cd8d962c62b4",
+  "dossier_relpath": ".jezz/dossiers/PRM-BEDROCK-02-LOCAL.json",
+  "contract_obligations_checked": 1,
+  "sealed_at_iso": "2026-12-14T22:49:36Z",
+  "receipt_seal": "sha256:0a601ed2bca45171179a7f1cad4d438c32cf8436f723b01aa7438f3b271c278c"
+}
