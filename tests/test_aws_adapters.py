@@ -7,14 +7,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 import pytest
+from jezz.guards import BudgetExceededError
 
 from bedrock.aws import (
     AwsReconciliationReport,
+    BedrockPartialReconcileError,
     DynamoAttrValue,
     DynamoDescribeTableEnvelope,
     DynamoGetItemEnvelope,
     DynamoOperationalStateStore,
     DynamoQueryEnvelope,
+    DynamoTableBody,
     S3ArtifactLake,
     S3GetObjectEnvelope,
     S3HeadObjectEnvelope,
@@ -29,6 +32,7 @@ from bedrock.domain import (
     MAX_INLINE_STATE_BYTES,
     ArtifactLakePort,
     BedrockActionKind,
+    BedrockManifest,
     CasConflictError,
     OperationalStatePort,
     compute_sha256_hex,
@@ -88,6 +92,36 @@ class _FakeS3ObjectClient:
             "ChecksumSHA256": checksum,
             "Metadata": meta,
         }
+
+
+class _ControlledByteStream:
+    """Chunk-capped readable byte stream fake tracking read calls for INV-012 verification."""
+
+    def __init__(self, data: bytes, *, max_chunk: int = 65_536) -> None:
+        self._data: bytes = data
+        self._offset: int = 0
+        self._max_chunk: int = max_chunk
+        self.read_calls: int = 0
+
+    def read(self, amt: int) -> bytes:
+        self.read_calls += 1
+        step = min(amt, self._max_chunk)
+        chunk = self._data[self._offset : self._offset + step]
+        self._offset += len(chunk)
+        return chunk
+
+
+class _ControlledS3GetClient(_FakeS3ObjectClient):
+    """S3 object client fake allowing explicit ContentLength and stream chunk overrides."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.override_response: S3GetObjectEnvelope | None = None
+
+    def get_object(self, *, Bucket: str, Key: str) -> S3GetObjectEnvelope:
+        if self.override_response is not None:
+            return self.override_response
+        return super().get_object(Bucket=Bucket, Key=Key)
 
 
 class _FakeDynamoStateClient:
@@ -164,6 +198,7 @@ class _S3AdminState:
     public_access_block: dict[str, bool] = field(default_factory=dict)
     sse_algorithm: str = ""
     versioning_status: str = ""
+    fail_on: str = ""
     mutations: list[str] = field(default_factory=list)
 
 
@@ -202,6 +237,8 @@ class _FakeS3AdminClient(_FakeS3ReadAdmin):
     """Mutating convergence half of the S3 control-plane contract fake."""
 
     def create_bucket(self, **kwargs: object) -> Mapping[str, str]:
+        if self._state.fail_on == "create_bucket":
+            raise _FakeAwsClientError("AccessDenied", "create_bucket denied")
         b_name = str(kwargs["Bucket"])
         self._state.bucket_exists = True
         self._state.mutations.append(f"create_bucket:{b_name}")
@@ -213,6 +250,8 @@ class _FakeS3AdminClient(_FakeS3ReadAdmin):
         Bucket: str,
         PublicAccessBlockConfiguration: Mapping[str, bool],
     ) -> Mapping[str, str]:
+        if self._state.fail_on == "put_pab":
+            raise _FakeAwsClientError("AccessDenied", "put_public_access_block denied")
         self._state.public_access_block = dict(PublicAccessBlockConfiguration)
         self._state.mutations.append(f"put_pab:{Bucket}")
         return {"Bucket": Bucket}
@@ -224,6 +263,8 @@ class _FakeS3AdminClient(_FakeS3ReadAdmin):
         ServerSideEncryptionConfiguration: S3SseConfigBody,
     ) -> Mapping[str, str]:
         _ = ServerSideEncryptionConfiguration
+        if self._state.fail_on == "put_sse":
+            raise _FakeAwsClientError("AccessDenied", "put_bucket_encryption denied")
         self._state.sse_algorithm = "AES256"
         self._state.mutations.append(f"put_sse:{Bucket}")
         return {"Bucket": Bucket}
@@ -234,6 +275,8 @@ class _FakeS3AdminClient(_FakeS3ReadAdmin):
         Bucket: str,
         VersioningConfiguration: Mapping[str, str],
     ) -> Mapping[str, str]:
+        if self._state.fail_on == "put_ver":
+            raise _FakeAwsClientError("AccessDenied", "put_bucket_versioning denied")
         self._state.versioning_status = VersioningConfiguration["Status"]
         self._state.mutations.append(f"put_ver:{Bucket}")
         return {"Bucket": Bucket}
@@ -242,7 +285,7 @@ class _FakeS3AdminClient(_FakeS3ReadAdmin):
 @dataclass
 class _DynamoAdminState:
     table_exists: bool = False
-    billing_mode: str = "PAY_PER_REQUEST"
+    billing_mode: str | None = "PAY_PER_REQUEST"
     deletion_protection: bool = False
     mutations: list[str] = field(default_factory=list)
 
@@ -256,13 +299,15 @@ class _FakeDynamoAdminClient:
     def describe_table(self, *, TableName: str) -> DynamoDescribeTableEnvelope:
         if not self._state.table_exists:
             raise _FakeAwsClientError("ResourceNotFoundException", f"No table '{TableName}'.")
-        return {
-            "Table": {
-                "TableName": TableName,
-                "BillingModeSummary": {"BillingMode": self._state.billing_mode},
-                "DeletionProtectionEnabled": self._state.deletion_protection,
-            }
+        tbl: DynamoTableBody = {
+            "TableName": TableName,
+            "DeletionProtectionEnabled": self._state.deletion_protection,
         }
+        if self._state.billing_mode is not None:
+            tbl["BillingModeSummary"] = (
+                {"BillingMode": self._state.billing_mode} if self._state.billing_mode else {}
+            )
+        return {"Table": tbl}
 
     def create_table(self, **kwargs: object) -> Mapping[str, str]:
         t_name = str(kwargs["TableName"])
@@ -281,6 +326,31 @@ class _FakeDynamoAdminClient:
         self._state.deletion_protection = DeletionProtectionEnabled
         self._state.mutations.append(f"update_table:{TableName}")
         return {"TableName": TableName}
+
+
+def _sample_west_manifest() -> BedrockManifest:
+    return parse_bedrock_manifest_toml(
+        textwrap.dedent(
+            """\
+            schema_version = "1.0"
+            aws_region = "us-west-2"
+            timeout_sec = 18
+
+            [lake]
+            bucket_name = "futile-bedrock-west"
+            key_prefix = "v1"
+            enforce_versioning = true
+            sse_algorithm = "AES256"
+
+            [state]
+            table_name = "futile_bedrock_state"
+
+            [index]
+            storage_uri = "s3://futile-bedrock-west/lancedb"
+            table_name = "passages"
+            """
+        )
+    )
 
 
 def test_s3_and_dynamo_contract_fakes() -> None:
@@ -330,6 +400,35 @@ def test_s3_and_dynamo_contract_fakes() -> None:
         lake.get_blob(digest)
     with pytest.raises(ValueError, match="SHA-256"):
         lake.head_blob(digest)
+
+
+def test_s3_lake_prechecked_content_length_and_chunked_truncation() -> None:
+    """INV-012: S3ArtifactLake pre-checks ContentLength, loops chunks, and separates truncation."""
+    ctrl_s3 = _ControlledS3GetClient()
+    lake = S3ArtifactLake("futile-bedrock-lake", key_prefix="v1", client=ctrl_s3)
+    payload = b"chunked-s3-verified-payload"
+    digest = compute_sha256_hex(payload)
+
+    oversized_stream = _ControlledByteStream(b"never-read")
+    ctrl_s3.override_response = {"Body": oversized_stream, "ContentLength": 67_108_865}
+    with pytest.raises(BudgetExceededError, match="ContentLength"):
+        lake.get_blob(digest)
+    assert oversized_stream.read_calls == 0
+
+    chunked_stream = _ControlledByteStream(payload, max_chunk=5)
+    ctrl_s3.override_response = {"Body": chunked_stream, "ContentLength": len(payload)}
+    assert lake.get_blob(digest) == payload
+    assert chunked_stream.read_calls >= 6
+
+    truncated_stream = _ControlledByteStream(payload[:11], max_chunk=4)
+    ctrl_s3.override_response = {"Body": truncated_stream, "ContentLength": len(payload)}
+    with pytest.raises(OSError, match="Truncated"):
+        lake.get_blob(digest)
+
+    corrupt_stream = _ControlledByteStream(b"x" * len(payload), max_chunk=8)
+    ctrl_s3.override_response = {"Body": corrupt_stream, "ContentLength": len(payload)}
+    with pytest.raises(ValueError, match="SHA-256"):
+        lake.get_blob(digest)
 
 
 def test_dynamo_operational_state_cas_and_budget() -> None:
@@ -405,28 +504,7 @@ def test_dynamo_operational_state_cas_and_budget() -> None:
 
 def test_aws_reconciler_dry_run_vs_apply() -> None:
     """INV-007: execute_aws_reconciliation defaults to dry-run and converges non-destructively."""
-    manifest = parse_bedrock_manifest_toml(
-        textwrap.dedent(
-            """\
-            schema_version = "1.0"
-            aws_region = "us-west-2"
-            timeout_sec = 18
-
-            [lake]
-            bucket_name = "futile-bedrock-west"
-            key_prefix = "v1"
-            enforce_versioning = true
-            sse_algorithm = "AES256"
-
-            [state]
-            table_name = "futile_bedrock_state"
-
-            [index]
-            storage_uri = "s3://futile-bedrock-west/lancedb"
-            table_name = "passages"
-            """
-        )
-    )
+    manifest = _sample_west_manifest()
     s3_st = _S3AdminState()
     dyn_st = _DynamoAdminState()
     fake_s3 = _FakeS3AdminClient(s3_st)
@@ -476,3 +554,55 @@ def test_aws_reconciler_dry_run_vs_apply() -> None:
     )
     assert fix_del_prot.applied_actions == (BedrockActionKind.ENABLE_DYNAMO_DELETION_PROTECTION,)
     assert dyn_st.deletion_protection is True
+
+
+def test_aws_reconciler_fail_closed_billing_and_partial_error() -> None:
+    """INV-011: Absent BillingModeSummary fails closed; mid-apply faults preserve applied ledger."""
+    manifest = _sample_west_manifest()
+    omitted_dyn = _FakeDynamoAdminClient(
+        _DynamoAdminState(table_exists=True, billing_mode=None, deletion_protection=True)
+    )
+    obs_rep = execute_aws_reconciliation(
+        manifest,
+        s3_client=_FakeS3AdminClient(_S3AdminState()),
+        dynamo_client=omitted_dyn,
+    )
+    assert obs_rep.observed.table_exists is True
+    assert obs_rep.observed.pay_per_request_active is False
+
+    empty_billing_dyn = _FakeDynamoAdminClient(
+        _DynamoAdminState(table_exists=True, billing_mode="", deletion_protection=True)
+    )
+    obs_empty = execute_aws_reconciliation(
+        manifest,
+        s3_client=_FakeS3AdminClient(_S3AdminState()),
+        dynamo_client=empty_billing_dyn,
+    )
+    assert obs_empty.observed.pay_per_request_active is False
+
+    fault_s3_state = _S3AdminState(fail_on="put_sse")
+    with pytest.raises(BedrockPartialReconcileError) as exc_sse:
+        execute_aws_reconciliation(
+            manifest,
+            apply=True,
+            s3_client=_FakeS3AdminClient(fault_s3_state),
+            dynamo_client=_FakeDynamoAdminClient(_DynamoAdminState()),
+        )
+    assert all(fault_s3_state.public_access_block.values())
+    assert tuple(step.action for step in exc_sse.value.applied_actions) == (
+        BedrockActionKind.CREATE_S3_BUCKET,
+        BedrockActionKind.ENFORCE_S3_PUBLIC_ACCESS_BLOCK,
+    )
+    assert exc_sse.value.failed_action.action == BedrockActionKind.ENABLE_S3_ENCRYPTION
+
+    fault_pab_state = _S3AdminState(fail_on="put_pab")
+    with pytest.raises(BedrockPartialReconcileError) as exc_pab:
+        execute_aws_reconciliation(
+            manifest,
+            apply=True,
+            s3_client=_FakeS3AdminClient(fault_pab_state),
+            dynamo_client=_FakeDynamoAdminClient(_DynamoAdminState()),
+        )
+    assert tuple(step.action for step in exc_pab.value.applied_actions) == (
+        BedrockActionKind.CREATE_S3_BUCKET,
+    )

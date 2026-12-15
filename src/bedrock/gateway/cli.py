@@ -1,6 +1,8 @@
 """Zero-print stream-injected ``bedrock`` CLI gateway (status, reconcile, seal — INV-009)."""
 
 import argparse
+import os
+import secrets
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -33,11 +35,13 @@ from jezz.methodology.mandate import (
     DomainInvariant,
     EngineeringMandate,
     ModuleWriteScope,
+    partition_permit_paths,
 )
 from pydantic import BaseModel, Field
 
 from bedrock.aws import (
     AwsReconciliationReport,
+    BedrockPartialReconcileError,
     DynamoDescribeTableEnvelope,
     S3PublicAccessBlockEnvelope,
     S3SseConfigBody,
@@ -166,10 +170,22 @@ def _resolve_contained_arg_path(anchor_root: Path, raw_target: str) -> Contained
 
 
 def _write_contained_text(target: ContainedPath, text: str) -> None:
-    target.resolved_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = text if text.endswith("\n") else f"{text}\n"
-    with target.resolved_path.open("w", encoding="utf-8") as fh:
-        fh.write(payload)
+    parent_dir = target.resolved_path.parent
+    parent_dir.mkdir(parents=True, exist_ok=True)
+    payload = (text if text.endswith("\n") else f"{text}\n").encode("utf-8")
+    tmp_name = f".{target.resolved_path.name}.{os.getpid()}.{secrets.token_hex(8)}.tmp"
+    tmp_cp = ContainedPath.from_parts(parent_dir, tmp_name)
+    replaced = False
+    try:
+        with tmp_cp.resolved_path.open("wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_cp.resolved_path, target.resolved_path)
+        replaced = True
+    finally:
+        if not replaced:
+            tmp_cp.resolved_path.unlink(missing_ok=True)
 
 
 def _build_bedrock_arg_parser() -> argparse.ArgumentParser:
@@ -258,24 +274,55 @@ def _render_seal_markdown(receipt: BedrockSealReceipt) -> BoundedText:
     )
 
 
+def _coalesce_charter_scopes(
+    mandates: Sequence[EngineeringMandate],
+) -> tuple[ModuleWriteScope, ...]:
+    impl_files: set[str] = set()
+    test_files: set[str] = set()
+    impl_symbols: list[str] = []
+    test_symbols: list[str] = []
+    for mandate in mandates:
+        for scope in mandate.write_scopes:
+            s_tests, s_impls = partition_permit_paths(tuple(sorted(scope.owned_files)))
+            impl_files |= set(s_impls)
+            test_files |= set(s_tests)
+            dest = impl_symbols if s_impls else test_symbols
+            for sym in scope.contract_symbols:
+                if sym not in dest:
+                    dest.append(sym)
+    impl_scope = ModuleWriteScope(
+        scope_id="scope_bedrock_impl",
+        owned_files=frozenset(impl_files),
+        contract_symbols=tuple(impl_symbols),
+    )
+    if not test_files:
+        return (impl_scope,)
+    test_scope = ModuleWriteScope(
+        scope_id="scope_bedrock_tests",
+        owned_files=frozenset(test_files),
+        contract_symbols=tuple(test_symbols or impl_symbols[:1]),
+        depends_on=frozenset({"scope_bedrock_impl"}),
+    )
+    return (impl_scope, test_scope)
+
+
 def _load_composite_charter_mandate(workspace_root: Path) -> EngineeringMandate:
     charter_cp = ContainedPath.from_parts(workspace_root.resolve(), ".jezz/charter.json")
     raw_charter = read_bounded_text(charter_cp, max_bytes=1_048_576)
     charter = ProjectCharter.model_validate_json(raw_charter)
-    invariants: list[DomainInvariant] = []
-    scopes: list[ModuleWriteScope] = []
+    invariants_by_id: dict[str, DomainInvariant] = {}
     deps_by_pkg: dict[str, DependencyRequirement] = {}
     for mandate in charter.mandate_queue:
-        invariants.extend(mandate.invariants)
-        scopes.extend(mandate.write_scopes)
+        for inv in mandate.invariants:
+            invariants_by_id[inv.invariant_id] = inv
         for dep in mandate.required_dependencies:
             deps_by_pkg[dep.package.lower()] = dep
     return EngineeringMandate(
         mandate_id="MND-BEDROCK-OCCUPANCY",
         title=charter.title,
         objective=charter.vision,
-        invariants=tuple(invariants),
-        write_scopes=tuple(scopes),
+        invariants=tuple(invariants_by_id.values()),
+        write_scopes=_coalesce_charter_scopes(charter.mandate_queue),
         required_dependencies=tuple(deps_by_pkg.values()),
         out_of_scope=charter.scope_exclusions,
     )
@@ -457,7 +504,7 @@ def run_bedrock_cli(
             dynamo_client=dynamo_client,
         )
         return _CLI_COMMAND_DISPATCH[str(ns.command)](ns, env)
-    except (argparse.ArgumentError, ValueError, OSError) as exc:
+    except (argparse.ArgumentError, ValueError, OSError, BedrockPartialReconcileError) as exc:
         _write_stream(err_stream, f"bedrock error: {exc}")
         return 2
 

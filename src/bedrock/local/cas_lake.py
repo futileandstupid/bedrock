@@ -1,5 +1,7 @@
-"""Confined ``ContainedPath`` content-addressed filesystem artifact lake (INV-005)."""
+"""Confined ``ContainedPath`` content-addressed filesystem artifact lake (INV-005, INV-010)."""
 
+import os
+import secrets
 from typing import Final
 
 from jezz.guards import (
@@ -12,7 +14,7 @@ from jezz.guards import (
     jezz_callable,
     read_bounded_text,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from bedrock.domain import (
     ArtifactRef,
@@ -50,9 +52,47 @@ def _read_bounded_blob(target: ContainedPath, max_bytes: int = _MAX_CAS_BLOB_BYT
 
 
 def _write_contained_bytes(target: ContainedPath, payload: bytes) -> None:
-    target.resolved_path.parent.mkdir(parents=True, exist_ok=True)
-    with target.resolved_path.open("wb") as fh:
-        fh.write(payload)
+    parent_dir = target.resolved_path.parent
+    parent_dir.mkdir(parents=True, exist_ok=True)
+    tmp_name = f".{target.resolved_path.name}.{os.getpid()}.{secrets.token_hex(8)}.tmp"
+    tmp_cp = ContainedPath.from_parts(parent_dir, tmp_name)
+    replaced = False
+    try:
+        with tmp_cp.resolved_path.open("wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_cp.resolved_path, target.resolved_path)
+        replaced = True
+    finally:
+        if not replaced:
+            tmp_cp.resolved_path.unlink(missing_ok=True)
+
+
+def _is_intact_cas_blob(blob_cp: ContainedPath, expected_sha256: str) -> bool:
+    if not blob_cp.resolved_path.is_file():
+        return False
+    try:
+        existing = _read_bounded_blob(blob_cp)
+    except BudgetExceededError:
+        return False
+    return verify_content_sha256(existing, expected_sha256)
+
+
+def _is_intact_cas_sidecar(
+    meta_cp: ContainedPath,
+    expected_sha256: str,
+    expected_size: int,
+) -> bool:
+    if not meta_cp.resolved_path.is_file():
+        return False
+    try:
+        parsed = _CasSidecarMeta.model_validate_json(
+            read_bounded_text(meta_cp, max_bytes=_MAX_SIDECAR_BYTES)
+        )
+    except ValidationError, ValueError, BudgetExceededError:
+        return False
+    return parsed.sha256_hex == expected_sha256 and parsed.size_bytes == expected_size
 
 
 class LocalCasArtifactLake:
@@ -83,15 +123,23 @@ class LocalCasArtifactLake:
         *,
         media_type: ShortText = "application/octet-stream",
     ) -> ArtifactWriteReceipt:
-        """Persist ``payload`` under its SHA-256 digest and deduplicate identical writes."""
+        """Persist ``payload`` atomically under SHA-256, self-healing corrupted blobs/sidecars."""
         digest = compute_sha256_hex(payload)
         uri = f"cas://sha256/{digest}"
         blob_cp = self._blob_target(digest)
-        if blob_cp.resolved_path.is_file():
-            existing = _read_bounded_blob(blob_cp)
-            if not verify_content_sha256(existing, digest):
-                msg = f"SHA-256 integrity corruption detected on existing CAS blob '{digest}'."
-                raise ValueError(msg)
+        meta_cp = self._meta_target(digest)
+        sidecar_bytes = (
+            _CasSidecarMeta(
+                sha256_hex=digest,
+                size_bytes=len(payload),
+                media_type=media_type,
+            )
+            .model_dump_json()
+            .encode("utf-8")
+        )
+        if _is_intact_cas_blob(blob_cp, digest):
+            if not _is_intact_cas_sidecar(meta_cp, digest, len(payload)):
+                _write_contained_bytes(meta_cp, sidecar_bytes)
             return ArtifactWriteReceipt(
                 artifact_uri=uri,
                 sha256_hex=digest,
@@ -100,12 +148,7 @@ class LocalCasArtifactLake:
                 deduplicated=True,
             )
         _write_contained_bytes(blob_cp, payload)
-        sidecar = _CasSidecarMeta(
-            sha256_hex=digest,
-            size_bytes=len(payload),
-            media_type=media_type,
-        )
-        _write_contained_bytes(self._meta_target(digest), sidecar.model_dump_json().encode("utf-8"))
+        _write_contained_bytes(meta_cp, sidecar_bytes)
         return ArtifactWriteReceipt(
             artifact_uri=uri,
             sha256_hex=digest,
@@ -116,7 +159,7 @@ class LocalCasArtifactLake:
 
     @jezz_callable
     def get_blob(self, sha256_hex: Sha256HexStr) -> BoundedBlobBytes:
-        """Read and verify CAS blob bytes matching ``sha256_hex`` (INV-005)."""
+        """Read and verify CAS blob bytes matching ``sha256_hex`` (INV-005, INV-010)."""
         blob_cp = self._blob_target(sha256_hex)
         if not blob_cp.resolved_path.is_file():
             msg = f"CAS blob '{sha256_hex}' not found in local lake."

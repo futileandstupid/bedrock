@@ -82,6 +82,27 @@
         "bedrock.gateway.cli.run_bedrock_cli",
         "test_bedrock_cli_dry_run_and_apply_gate"
       ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-06-HARDENING",
+      "title": "Slice 6 — Atomic CAS Writes, Fail-Closed DynamoDB Billing, and Bounded S3 Reads",
+      "artifact_digest": "694b465f7fb3ae750dd1d35b41ae9bf7b8fcbef0f5ec68e772cb514082da9bb5",
+      "invariants": [
+        "INV-010 (bedrock.local.cas_lake.LocalCasArtifactLake): All local CAS blob, sidecar, and CLI seal writes stage through a confined sibling temporary file with fsync and atomic replace; put_blob atomically repairs corrupted existing blobs and missing sidecars while get_blob and head_blob fail closed.",
+        "INV-011 (bedrock.aws.reconciler.BedrockPartialReconcileError): DynamoDB posture observation treats an absent BillingModeSummary or missing BillingMode as non-PAY_PER_REQUEST, CREATE_S3_BUCKET immediately enforces PublicAccessBlock, and mid-plan apply failures raise BedrockPartialReconcileError preserving applied_actions.",
+        "INV-012 (bedrock.aws.s3_lake.S3ArtifactLake): S3ArtifactLake.get_blob rejects declared ContentLength exceeding 67108864 bytes prior to reading, loops bounded chunk reads up to 67108865 bytes, and raises OSError on truncated streams before SHA-256 verification."
+      ],
+      "contract_symbols": [
+        "bedrock.local.cas_lake.LocalCasArtifactLake",
+        "bedrock.aws.reconciler.BedrockPartialReconcileError",
+        "bedrock.aws.reconciler.execute_aws_reconciliation",
+        "bedrock.aws.s3_lake.S3ArtifactLake",
+        "bedrock.gateway.cli.run_bedrock_cli",
+        "test_local_cas_atomic_write_and_self_healing_put",
+        "test_aws_reconciler_fail_closed_billing_and_partial_error",
+        "test_s3_lake_prechecked_content_length_and_chunked_truncation",
+        "test_bedrock_cli_atomic_seal_writes"
+      ]
     }
   ],
   "architectural_notes": [],

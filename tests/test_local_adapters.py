@@ -1,5 +1,6 @@
-"""Contract, corruption, and Hypothesis conformance tests for ``bedrock.local`` adapters."""
+"""Contract, corruption, atomic-write, and Hypothesis tests for ``bedrock.local`` adapters."""
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -63,7 +64,7 @@ def test_local_cas_lake_roundtrip_and_spill(tmp_path: Path) -> None:
 
 
 def test_local_cas_lake_detects_bitrot_on_read_and_write(tmp_path: Path) -> None:
-    """INV-005: Tampered on-disk CAS blobs fail closed with ValueError on read, head, or re-put."""
+    """INV-005/INV-010: Corrupted blobs fail closed on get/head and self-heal on put_blob."""
     lake_root = ContainedPath.from_parts(tmp_path, "cas_corrupt")
     lake = LocalCasArtifactLake(lake_root)
     original = b"immutable-research-snapshot"
@@ -79,8 +80,70 @@ def test_local_cas_lake_detects_bitrot_on_read_and_write(tmp_path: Path) -> None
         lake.get_blob(receipt.sha256_hex)
     with pytest.raises(ValueError, match="SHA-256"):
         lake.head_blob(receipt.sha256_hex)
+
+    healed = lake.put_blob(original)
+    assert healed.deduplicated is False
+    assert lake.get_blob(receipt.sha256_hex) == original
+
+
+def _assert_fsync_fault_cleans_temp_siblings(
+    lake: LocalCasArtifactLake,
+    lake_root: ContainedPath,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fault_payload = b"interrupted-disk-full-blob"
+    fault_digest = compute_sha256_hex(fault_payload)
+
+    def _fail_fsync(_fd: int) -> None:
+        msg = "simulated fsync I/O failure"
+        raise OSError(msg)
+
+    monkeypatch.setattr(os, "fsync", _fail_fsync)
+    with pytest.raises(OSError, match="simulated fsync"):
+        lake.put_blob(fault_payload)
+
+    shard = ContainedPath.from_parts(lake_root.resolved_path, f"sha256/{fault_digest[:2]}")
+    leftover_tmps = [p.name for p in shard.resolved_path.iterdir() if p.name.endswith(".tmp")]
+    assert leftover_tmps == []
+    assert lake.head_blob(fault_digest) is None
+
+
+def test_local_cas_atomic_write_and_self_healing_put(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """INV-010: Atomic sibling temp+fsync+replace writes repair truncated blobs and sidecars."""
+    lake_root = ContainedPath.from_parts(tmp_path, "cas_atomic")
+    lake = LocalCasArtifactLake(lake_root)
+    payload = b"self-healing-content-addressed-frame"
+    digest = compute_sha256_hex(payload)
+
+    blob_cp = ContainedPath.from_parts(
+        lake_root.resolved_path,
+        f"sha256/{digest[:2]}/{digest}.blob",
+    )
+    meta_cp = ContainedPath.from_parts(
+        lake_root.resolved_path,
+        f"sha256/{digest[:2]}/{digest}.meta.json",
+    )
+    blob_cp.resolved_path.parent.mkdir(parents=True, exist_ok=True)
+    blob_cp.resolved_path.write_bytes(b"truncated-partial")
+
     with pytest.raises(ValueError, match="SHA-256"):
-        lake.put_blob(original)
+        lake.get_blob(digest)
+    repaired = lake.put_blob(payload, media_type="application/cbor")
+    assert repaired.deduplicated is False
+    assert lake.get_blob(digest) == payload
+    assert meta_cp.resolved_path.is_file()
+
+    meta_cp.resolved_path.unlink()
+    dedup_repaired = lake.put_blob(payload, media_type="application/cbor")
+    assert dedup_repaired.deduplicated is True
+    assert meta_cp.resolved_path.is_file()
+    head_ref = lake.head_blob(digest)
+    assert head_ref is not None and head_ref.media_type == "application/cbor"
+
+    _assert_fsync_fault_cleans_temp_siblings(lake, lake_root, monkeypatch)
 
 
 def test_local_sqlite_detects_tampered_payload_digest(tmp_path: Path) -> None:

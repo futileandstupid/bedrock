@@ -1,11 +1,13 @@
-"""Stream-injected CLI tests for ``bedrock.gateway.cli`` (INV-009)."""
+"""Stream-injected CLI tests for ``bedrock.gateway.cli`` (INV-009, INV-010)."""
 
 import io
+import os
 import textwrap
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import pytest
 from jezz.codes.discovery import discover_workspace_units
 from jezz.guards import ContainedPath
 from jezz.methodology.dossier import EngineeringDossier, audit_pce_dossier
@@ -267,3 +269,37 @@ def test_bedrock_cli_offline_markdown_seal_and_errors(tmp_path: Path) -> None:
     dossier = EngineeringDossier.model_validate_json(ds_out.resolved_path.read_text("utf-8"))
     audit = audit_pce_dossier(dossier, discover_workspace_units(repo_root))
     assert audit.is_occupancy_sealed is True
+
+
+def test_bedrock_cli_atomic_seal_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """INV-010: bedrock seal stages blueprint/dossier writes atomically and preserves targets."""
+    repo_root = Path(__file__).resolve().parents[1]
+    bp_cp = ContainedPath.from_parts(tmp_path, "atomic_blueprint.json")
+    ds_cp = ContainedPath.from_parts(tmp_path, "atomic_dossier.json")
+    bp_cp.resolved_path.write_text("prior-blueprint", encoding="utf-8")
+    ds_cp.resolved_path.write_text("prior-dossier", encoding="utf-8")
+
+    def _fault_fsync(_fd: int) -> None:
+        msg = "simulated seal fsync failure"
+        raise OSError(msg)
+
+    monkeypatch.setattr(os, "fsync", _fault_fsync)
+    err_stream = io.StringIO()
+    fail_code = run_bedrock_cli(
+        (
+            "seal",
+            "--blueprint",
+            str(bp_cp.resolved_path),
+            "--dossier",
+            str(ds_cp.resolved_path),
+            "--format",
+            "json",
+        ),
+        workspace_root=repo_root,
+        stdout=io.StringIO(),
+        stderr=err_stream,
+    )
+    assert fail_code == 2 and "bedrock error:" in err_stream.getvalue()
+    assert bp_cp.resolved_path.read_text("utf-8") == "prior-blueprint"
+    assert ds_cp.resolved_path.read_text("utf-8") == "prior-dossier"
+    assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []

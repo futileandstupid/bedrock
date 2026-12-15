@@ -1,4 +1,4 @@
-"""Dry-run-by-default AWS S3 and DynamoDB resource bootstrap reconciler (INV-007)."""
+"""Dry-run-by-default AWS S3 and DynamoDB resource bootstrap reconciler (INV-007, INV-011)."""
 
 from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
@@ -10,6 +10,7 @@ from jezz.guards import (
     STRICT_FROZEN_CONFIG,
     WIRE_TUPLE_VALIDATOR,
     InstanceGuard,
+    ShortText,
     jezz_callable,
 )
 from pydantic import BaseModel, Field
@@ -18,6 +19,7 @@ from bedrock.domain import (
     BedrockActionKind,
     BedrockDriftPlan,
     BedrockManifest,
+    BedrockReconcileAction,
     BoundedSdkTimeoutSec,
     ObservedAwsFootprint,
     clamp_timeout_sec,
@@ -132,6 +134,30 @@ class _DynamoAdminClientProto(Protocol):
     ) -> Mapping[str, str]: ...
 
 
+type ReconcileActionLedger = Annotated[
+    tuple[BedrockReconcileAction, ...],
+    WIRE_TUPLE_VALIDATOR,
+    Field(max_length=16),
+]
+
+
+class BedrockPartialReconcileError(RuntimeError):
+    """Raised when ``execute_aws_reconciliation(..., apply=True)`` faults mid-convergence."""
+
+    @jezz_callable
+    def __init__(
+        self,
+        message: ShortText,
+        *,
+        applied_actions: ReconcileActionLedger,
+        failed_action: BedrockReconcileAction,
+    ) -> None:
+        """Initialize partial-apply error preserving the ledger of completed actions."""
+        super().__init__(message)
+        self.applied_actions: tuple[BedrockReconcileAction, ...] = applied_actions
+        self.failed_action: BedrockReconcileAction = failed_action
+
+
 class AwsReconciliationReport(BaseModel):
     """Immutable report emitted by ``execute_aws_reconciliation`` across dry-run and apply."""
 
@@ -238,7 +264,7 @@ def _observe_dynamo_posture(
         if _aws_err_code(exc) in _ABSENT_DYNAMO_CODES:
             return False, False, False
         raise
-    billing = (tbl.get("BillingModeSummary") or {}).get("BillingMode", "PAY_PER_REQUEST")
+    billing = (tbl.get("BillingModeSummary") or {}).get("BillingMode", "")
     del_prot = bool(tbl.get("DeletionProtectionEnabled", False))
     return True, billing == "PAY_PER_REQUEST", del_prot
 
@@ -356,6 +382,49 @@ _ACTION_DISPATCH: Final[Mapping[BedrockActionKind, _ActionHandler]] = MappingPro
 )
 
 
+def _find_pab_step(
+    actions: Sequence[BedrockReconcileAction],
+    fallback: BedrockReconcileAction,
+) -> BedrockReconcileAction:
+    for candidate in actions:
+        if candidate.action == BedrockActionKind.ENFORCE_S3_PUBLIC_ACCESS_BLOCK:
+            return candidate
+    return fallback
+
+
+def _execute_convergence_plan(
+    manifest: BedrockManifest,
+    plan: BedrockDriftPlan,
+    s3: _S3AdminClientProto,
+    dynamo: _DynamoAdminClientProto,
+) -> tuple[BedrockActionKind, ...]:
+    applied_steps: list[BedrockReconcileAction] = []
+    pab_done = False
+    for step in plan.actions:
+        if step.action == BedrockActionKind.ENFORCE_S3_PUBLIC_ACCESS_BLOCK and pab_done:
+            applied_steps.append(step)
+            continue
+        active = step
+        try:
+            _ACTION_DISPATCH[step.action](manifest, s3, dynamo)
+            applied_steps.append(step)
+            if step.action == BedrockActionKind.CREATE_S3_BUCKET:
+                active = _find_pab_step(plan.actions, step)
+                _apply_public_access_block(manifest, s3, dynamo)
+                pab_done = True
+        except Exception as exc:
+            msg = (
+                f"AWS reconciliation failed at '{active.action}' on "
+                f"'{active.target_resource}' after {len(applied_steps)} applied step(s): {exc}"
+            )
+            raise BedrockPartialReconcileError(
+                msg[:512],
+                applied_actions=tuple(applied_steps),
+                failed_action=active,
+            ) from exc
+    return tuple(item.action for item in applied_steps)
+
+
 @jezz_callable
 def execute_aws_reconciliation(
     manifest: BedrockManifest,
@@ -392,14 +461,11 @@ def execute_aws_reconciliation(
             applied_actions=(),
             effective_timeout_sec=clamped_timeout,
         )
-    applied: list[BedrockActionKind] = []
-    for step in plan.actions:
-        _ACTION_DISPATCH[step.action](manifest, s3, dynamo)
-        applied.append(step.action)
+    applied = _execute_convergence_plan(manifest, plan, s3, dynamo)
     return AwsReconciliationReport(
         dry_run=False,
         observed=observed,
         plan=plan,
-        applied_actions=tuple(applied),
+        applied_actions=applied,
         effective_timeout_sec=clamped_timeout,
     )

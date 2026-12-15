@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-BEDROCK-06-HARDENING",
+  "mandate_id": "MND-BEDROCK-06-HARDENING",
+  "head_sha": "bbddef930cd75f62ef887e66a5e1b34b7af8e7a7",
+  "red_attestation_digest": "sha256:d2de29f3ffc0e769c0d36ae156825dc2aee410a1603ca351743007869b9cf2a2",
+  "green_test_digest": "sha256:8580a1414fb68916f22fd3dc19cdf7e51e26b90a5a66ede41b1c446228ed0c4b",
+  "artifact_digest": "sha256:694b465f7fb3ae750dd1d35b41ae9bf7b8fcbef0f5ec68e772cb514082da9bb5",
+  "dossier_relpath": ".jezz/dossiers/PRM-BEDROCK-06-HARDENING.json",
+  "contract_obligations_checked": 7,
+  "sealed_at_iso": "2026-12-15T01:27:28Z",
+  "receipt_seal": "sha256:9030b5c512f4acd61048fd777304a8d1c9176c0ce7d5ec38fb9a69430d301ccc"
+}
