@@ -9,11 +9,13 @@
     "detected_languages": [
       "python"
     ],
-    "existing_prod_modules": 3,
+    "existing_prod_modules": 18,
     "declared_dependencies": [
+      "boto3",
       "hypothesis",
       "icontract",
       "jezz",
+      "lancedb",
       "mypy",
       "pydantic",
       "pytest",
@@ -24,9 +26,10 @@
     "missing_binaries": [],
     "verified_packages": [],
     "missing_packages": [],
-    "evidence_digest": "sha256:60e4135244ace670dc326e005e924d16a34daa6f9c074868418b47c7bc51542a"
+    "evidence_digest": "sha256:5ae655ccde0dc1576682873a370ab72c3457d1f01463683f3617ff7f4a8f432e"
   },
   "detected_triggers": [
+    "constrained_domain",
     "external_boundary",
     "universal"
   ],
@@ -47,9 +50,9 @@
     },
     {
       "axis": "scope_and_exclusions",
-      "summary": "Five sequential mandate slices (domain, local, aws, index, gateway) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories.",
+      "summary": "Six sequential mandate slices (domain, local, aws, index, gateway, hardening) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories.",
       "decided_constraints": [
-        "Five sequential mandate slices (domain, local, aws, index, gateway) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories."
+        "Six sequential mandate slices (domain, local, aws, index, gateway, hardening) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories."
       ]
     }
   ],
@@ -348,6 +351,72 @@
         "Downstream alloy consumer migration (tracked separately after bedrock v0.1.0 release)."
       ],
       "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-BEDROCK-06-HARDENING",
+      "title": "Slice 6 — Atomic CAS Writes, Fail-Closed DynamoDB Billing, and Bounded S3 Reads",
+      "objective": "Harden local CAS and CLI seal writes via confined sibling temp-file fsync and atomic replace with self-healing put_blob recovery, fail-closed DynamoDB BillingModeSummary posture observation with partial-apply error ledger and immediate bucket PublicAccessBlock, and pre-checked ContentLength chunked S3 reads.",
+      "invariants": [
+        {
+          "invariant_id": "INV-010",
+          "statement": "All local CAS blob, sidecar, and CLI seal writes stage through a confined sibling temporary file with fsync and atomic replace; put_blob atomically repairs corrupted existing blobs and missing sidecars while get_blob and head_blob fail closed.",
+          "verification_symbol": "bedrock.local.cas_lake.LocalCasArtifactLake"
+        },
+        {
+          "invariant_id": "INV-011",
+          "statement": "DynamoDB posture observation treats an absent BillingModeSummary or missing BillingMode as non-PAY_PER_REQUEST, CREATE_S3_BUCKET immediately enforces PublicAccessBlock, and mid-plan apply failures raise BedrockPartialReconcileError preserving applied_actions.",
+          "verification_symbol": "bedrock.aws.reconciler.BedrockPartialReconcileError"
+        },
+        {
+          "invariant_id": "INV-012",
+          "statement": "S3ArtifactLake.get_blob rejects declared ContentLength exceeding 67108864 bytes prior to reading, loops bounded chunk reads up to 67108865 bytes, and raises OSError on truncated streams before SHA-256 verification.",
+          "verification_symbol": "bedrock.aws.s3_lake.S3ArtifactLake"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_hardening_impl",
+          "owned_files": [
+            "src/bedrock/aws/__init__.py",
+            "src/bedrock/aws/reconciler.py",
+            "src/bedrock/aws/s3_lake.py",
+            "src/bedrock/gateway/cli.py",
+            "src/bedrock/local/cas_lake.py"
+          ],
+          "contract_symbols": [
+            "bedrock.local.cas_lake.LocalCasArtifactLake",
+            "bedrock.aws.reconciler.BedrockPartialReconcileError",
+            "bedrock.aws.reconciler.execute_aws_reconciliation",
+            "bedrock.aws.s3_lake.S3ArtifactLake",
+            "bedrock.gateway.cli.run_bedrock_cli"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_hardening_tests",
+          "owned_files": [
+            "tests/test_aws_adapters.py",
+            "tests/test_gateway_cli.py",
+            "tests/test_local_adapters.py"
+          ],
+          "contract_symbols": [
+            "test_local_cas_atomic_write_and_self_healing_put",
+            "test_aws_reconciler_fail_closed_billing_and_partial_error",
+            "test_s3_lake_prechecked_content_length_and_chunked_truncation",
+            "test_bedrock_cli_atomic_seal_writes"
+          ],
+          "depends_on": [
+            "scope_hardening_impl"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Modifying clamp_timeout_sec [1, 60] bounds in bedrock.domain.bounds.",
+        "Replacing deterministic in-process GateAttestation construction in bedrock seal."
+      ],
+      "open_ambiguities": []
     }
   ],
   "mandate_dependencies": [],
@@ -355,22 +424,24 @@
     {
       "mandate_id": "MND-BEDROCK-01-DOMAIN",
       "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 7,
+      "existing_prod_modules": 18,
+      "projected_package_modules": 18,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 6,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 1,
+      "inbound_core_importers": 8,
       "is_zero_fan_in_satellite": false,
-      "public_api_sufficient": true,
+      "public_api_sufficient": false,
       "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
         "external_boundary",
         "sensitive_context",
         "universal",
@@ -384,8 +455,8 @@
     {
       "mandate_id": "MND-BEDROCK-02-LOCAL",
       "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 6,
+      "existing_prod_modules": 18,
+      "projected_package_modules": 18,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 3,
@@ -396,10 +467,13 @@
       "public_api_sufficient": true,
       "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
         "universal",
         "verification_suite"
       ],
@@ -409,24 +483,24 @@
     {
       "mandate_id": "MND-BEDROCK-03-AWS",
       "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 7,
+      "existing_prod_modules": 18,
+      "projected_package_modules": 18,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 4,
       "max_compartment_modules": 35,
       "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 0,
-      "is_zero_fan_in_satellite": true,
-      "public_api_sufficient": true,
-      "net_new_runtime_deps": [
-        "boto3"
-      ],
+      "inbound_core_importers": 1,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal",
         "verification_suite"
@@ -437,35 +511,8 @@
     {
       "mandate_id": "MND-BEDROCK-04-INDEX",
       "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 5,
-      "max_package_modules": 100,
-      "exceeds_package_ceiling": false,
-      "projected_compartment_modules": 2,
-      "max_compartment_modules": 35,
-      "exceeds_compartment_ceiling": false,
-      "inbound_core_importers": 0,
-      "is_zero_fan_in_satellite": true,
-      "public_api_sufficient": true,
-      "net_new_runtime_deps": [
-        "lancedb"
-      ],
-      "baseline_triggers": [
-        "external_boundary",
-        "universal"
-      ],
-      "mandate_triggers": [
-        "universal",
-        "verification_suite"
-      ],
-      "escalated_triggers": [],
-      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
-    },
-    {
-      "mandate_id": "MND-BEDROCK-05-GATEWAY",
-      "disposition": "in_package",
-      "existing_prod_modules": 3,
-      "projected_package_modules": 5,
+      "existing_prod_modules": 18,
+      "projected_package_modules": 18,
       "max_package_modules": 100,
       "exceeds_package_ceiling": false,
       "projected_compartment_modules": 2,
@@ -476,10 +523,69 @@
       "public_api_sufficient": true,
       "net_new_runtime_deps": [],
       "baseline_triggers": [
+        "constrained_domain",
         "external_boundary",
         "universal"
       ],
       "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-BEDROCK-05-GATEWAY",
+      "disposition": "in_package",
+      "existing_prod_modules": 18,
+      "projected_package_modules": 18,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 2,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 0,
+      "is_zero_fan_in_satellite": true,
+      "public_api_sufficient": true,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-BEDROCK-06-HARDENING",
+      "disposition": "in_package",
+      "existing_prod_modules": 18,
+      "projected_package_modules": 18,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 4,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 2,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
         "universal",
         "verification_suite"
       ],
@@ -487,5 +593,5 @@
       "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
     }
   ],
-  "charter_seal": "sha256:403f1febaeebb6a5fc124222fcba10748455c3581ac55154329c43c79a612baa"
+  "charter_seal": "sha256:d963134df85a330a40937bb90ba97acc88ff61d763803350afd251511653b081"
 }

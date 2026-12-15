@@ -48,19 +48,45 @@
         "invariant_id": "INV-009",
         "statement": "The bedrock CLI executes status and dry-run reconcile without mutating cloud state unless --apply is explicitly supplied.",
         "verification_symbol": "bedrock.gateway.cli.run_bedrock_cli"
+      },
+      {
+        "invariant_id": "INV-010",
+        "statement": "All local CAS blob, sidecar, and CLI seal writes stage through a confined sibling temporary file with fsync and atomic replace; put_blob atomically repairs corrupted existing blobs and missing sidecars while get_blob and head_blob fail closed.",
+        "verification_symbol": "bedrock.local.cas_lake.LocalCasArtifactLake"
+      },
+      {
+        "invariant_id": "INV-011",
+        "statement": "DynamoDB posture observation treats an absent BillingModeSummary or missing BillingMode as non-PAY_PER_REQUEST, CREATE_S3_BUCKET immediately enforces PublicAccessBlock, and mid-plan apply failures raise BedrockPartialReconcileError preserving applied_actions.",
+        "verification_symbol": "bedrock.aws.reconciler.BedrockPartialReconcileError"
+      },
+      {
+        "invariant_id": "INV-012",
+        "statement": "S3ArtifactLake.get_blob rejects declared ContentLength exceeding 67108864 bytes prior to reading, loops bounded chunk reads up to 67108865 bytes, and raises OSError on truncated streams before SHA-256 verification.",
+        "verification_symbol": "bedrock.aws.s3_lake.S3ArtifactLake"
       }
     ],
     "write_scopes": [
       {
-        "scope_id": "scope_domain_core",
+        "scope_id": "scope_bedrock_impl",
         "owned_files": [
           "src/bedrock/__init__.py",
+          "src/bedrock/aws/__init__.py",
+          "src/bedrock/aws/dynamo_state.py",
+          "src/bedrock/aws/reconciler.py",
+          "src/bedrock/aws/s3_lake.py",
           "src/bedrock/domain/__init__.py",
           "src/bedrock/domain/bounds.py",
           "src/bedrock/domain/manifest.py",
           "src/bedrock/domain/ports.py",
           "src/bedrock/domain/schemas.py",
-          "src/bedrock/domain/uris.py"
+          "src/bedrock/domain/uris.py",
+          "src/bedrock/gateway/__init__.py",
+          "src/bedrock/gateway/cli.py",
+          "src/bedrock/index/__init__.py",
+          "src/bedrock/index/lance_store.py",
+          "src/bedrock/local/__init__.py",
+          "src/bedrock/local/cas_lake.py",
+          "src/bedrock/local/sqlite_state.py"
         ],
         "contract_symbols": [
           "bedrock.domain.bounds.clamp_timeout_sec",
@@ -74,123 +100,45 @@
           "bedrock.domain.manifest.plan_bedrock_reconciliation",
           "bedrock.domain.ports.ArtifactLakePort",
           "bedrock.domain.ports.OperationalStatePort",
-          "bedrock.domain.ports.HybridIndexPort"
+          "bedrock.domain.ports.HybridIndexPort",
+          "bedrock.local.cas_lake.LocalCasArtifactLake",
+          "bedrock.local.sqlite_state.LocalSqliteStateStore",
+          "bedrock.aws.s3_lake.S3ArtifactLake",
+          "bedrock.aws.dynamo_state.DynamoOperationalStateStore",
+          "bedrock.aws.reconciler.execute_aws_reconciliation",
+          "bedrock.index.lance_store.LanceHybridIndex",
+          "bedrock.gateway.cli.run_bedrock_cli",
+          "bedrock.aws.reconciler.BedrockPartialReconcileError"
         ],
         "depends_on": []
       },
       {
-        "scope_id": "scope_domain_tests",
+        "scope_id": "scope_bedrock_tests",
         "owned_files": [
+          "tests/test_aws_adapters.py",
           "tests/test_bounds.py",
-          "tests/test_domain_contracts.py"
+          "tests/test_domain_contracts.py",
+          "tests/test_gateway_cli.py",
+          "tests/test_hybrid_index.py",
+          "tests/test_local_adapters.py"
         ],
         "contract_symbols": [
           "test_clamp_timeout_sec_idempotent_and_bounded",
           "test_cas_and_span_z3_invariants",
-          "test_vault_uri_and_manifest_reconciliation_plan"
-        ],
-        "depends_on": [
-          "scope_domain_core"
-        ]
-      },
-      {
-        "scope_id": "scope_local_adapters",
-        "owned_files": [
-          "src/bedrock/local/__init__.py",
-          "src/bedrock/local/cas_lake.py",
-          "src/bedrock/local/sqlite_state.py"
-        ],
-        "contract_symbols": [
-          "bedrock.local.cas_lake.LocalCasArtifactLake",
-          "bedrock.local.sqlite_state.LocalSqliteStateStore"
-        ],
-        "depends_on": []
-      },
-      {
-        "scope_id": "scope_local_tests",
-        "owned_files": [
-          "tests/test_local_adapters.py"
-        ],
-        "contract_symbols": [
+          "test_vault_uri_and_manifest_reconciliation_plan",
           "test_local_cas_lake_roundtrip_and_spill",
-          "test_local_sqlite_cas_monotonicity_and_conflict"
-        ],
-        "depends_on": [
-          "scope_local_adapters"
-        ]
-      },
-      {
-        "scope_id": "scope_aws_adapters",
-        "owned_files": [
-          "src/bedrock/aws/__init__.py",
-          "src/bedrock/aws/dynamo_state.py",
-          "src/bedrock/aws/reconciler.py",
-          "src/bedrock/aws/s3_lake.py"
-        ],
-        "contract_symbols": [
-          "bedrock.aws.s3_lake.S3ArtifactLake",
-          "bedrock.aws.dynamo_state.DynamoOperationalStateStore",
-          "bedrock.aws.reconciler.execute_aws_reconciliation"
-        ],
-        "depends_on": []
-      },
-      {
-        "scope_id": "scope_aws_tests",
-        "owned_files": [
-          "tests/test_aws_adapters.py"
-        ],
-        "contract_symbols": [
+          "test_local_sqlite_cas_monotonicity_and_conflict",
           "test_s3_and_dynamo_contract_fakes",
-          "test_aws_reconciler_dry_run_vs_apply"
+          "test_aws_reconciler_dry_run_vs_apply",
+          "test_hybrid_index_provenance_and_ranking",
+          "test_bedrock_cli_dry_run_and_apply_gate",
+          "test_local_cas_atomic_write_and_self_healing_put",
+          "test_aws_reconciler_fail_closed_billing_and_partial_error",
+          "test_s3_lake_prechecked_content_length_and_chunked_truncation",
+          "test_bedrock_cli_atomic_seal_writes"
         ],
         "depends_on": [
-          "scope_aws_adapters"
-        ]
-      },
-      {
-        "scope_id": "scope_index_adapter",
-        "owned_files": [
-          "src/bedrock/index/__init__.py",
-          "src/bedrock/index/lance_store.py"
-        ],
-        "contract_symbols": [
-          "bedrock.index.lance_store.LanceHybridIndex"
-        ],
-        "depends_on": []
-      },
-      {
-        "scope_id": "scope_index_tests",
-        "owned_files": [
-          "tests/test_hybrid_index.py"
-        ],
-        "contract_symbols": [
-          "test_hybrid_index_provenance_and_ranking"
-        ],
-        "depends_on": [
-          "scope_index_adapter"
-        ]
-      },
-      {
-        "scope_id": "scope_cli_gateway",
-        "owned_files": [
-          "src/bedrock/gateway/__init__.py",
-          "src/bedrock/gateway/cli.py"
-        ],
-        "contract_symbols": [
-          "bedrock.gateway.cli.run_bedrock_cli"
-        ],
-        "depends_on": []
-      },
-      {
-        "scope_id": "scope_cli_tests",
-        "owned_files": [
-          "tests/test_gateway_cli.py"
-        ],
-        "contract_symbols": [
-          "test_bedrock_cli_dry_run_and_apply_gate"
-        ],
-        "depends_on": [
-          "scope_cli_gateway"
+          "scope_bedrock_impl"
         ]
       }
     ],
@@ -408,7 +356,7 @@
   "require_smt_verification": true,
   "target_blueprint": {
     "schema_version": "1.3",
-    "title": "futileandstupid/bedrock",
+    "title": "bedrock Blueprint",
     "profile": "standard",
     "rooms": [
       {
@@ -432,7 +380,7 @@
         "wall_rating": "compartment_wall",
         "module_count": 4,
         "max_modules": 35,
-        "public_symbol_count": 18,
+        "public_symbol_count": 19,
         "breaker_count": 2,
         "topological_rank": 1,
         "redline_status": "existing"
@@ -869,6 +817,14 @@
         "pin_id": "bedrock/aws::in:AwsReconciliationReport",
         "room_id": "bedrock/aws",
         "symbol_name": "AwsReconciliationReport",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/aws::in:BedrockPartialReconcileError",
+        "room_id": "bedrock/aws",
+        "symbol_name": "BedrockPartialReconcileError",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1976,7 +1932,7 @@
     ],
     "invariant_pins": [],
     "redlines": [],
-    "netlist_digest": "sha256:5a19962d3b7b6ca79fbbf2c6f9c1c94991431d20df4de3f3fbf7671bd8214ded"
+    "netlist_digest": "sha256:c4d022b89cb064480e1154472da182c183b9e6f480fb3d04e5150411e62049c7"
   },
   "inspection_report": {
     "permit_id": "PERMIT-BEDROCK-OCCUPANCY",
@@ -2287,10 +2243,10 @@
       "JBC-VRF-006"
     ],
     "exercised_variance_ids": [],
-    "artifact_digest": "fc55c00ad282ba5ff674f1a4ef413f71e8391bc4581b3d45a8841f1f2cdeb382",
-    "blueprint_netlist_digest": "sha256:5a19962d3b7b6ca79fbbf2c6f9c1c94991431d20df4de3f3fbf7671bd8214ded",
+    "artifact_digest": "a93c9771c18ba23369fcf64aedf6612193d50544d997cd405a891a23d6cd2d1d",
+    "blueprint_netlist_digest": "sha256:c4d022b89cb064480e1154472da182c183b9e6f480fb3d04e5150411e62049c7",
     "smt_proof_digest": "sha256:c5434ac704198ea34a03c99ad0805a2f22f0b355c195ab911844bd59646c2df6",
     "proved_deductive_count": 7,
-    "inspector_seal": "sha256:8e82cec7b27773e9c6b2f910b2583a7d062bf061dc6eb9643a5f6a33422b8e6d"
+    "inspector_seal": "sha256:c3f5f2d66e0d480fa3266b817ec43e669b42161b39793c0faf36361ceba72e50"
   }
 }

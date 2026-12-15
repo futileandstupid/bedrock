@@ -8,6 +8,7 @@ from bedrock.aws.dynamo_state import (
 )
 from bedrock.aws.reconciler import (
     AwsReconciliationReport,
+    BedrockPartialReconcileError,
     DynamoBillingSummary,
     DynamoDescribeTableEnvelope,
     DynamoTableBody,
@@ -27,6 +28,7 @@ from bedrock.aws.s3_lake import (
 
 __all__ = (
     "AwsReconciliationReport",
+    "BedrockPartialReconcileError",
     "BoundedByteStream",
     "DynamoAttrValue",
     "DynamoBillingSummary",

@@ -12,6 +12,7 @@ from jezz.guards import (
     BudgetExceededError,
     IdentifierStr,
     InstanceGuard,
+    LoopBudget,
     PositiveInt,
     ShortText,
     jezz_callable,
@@ -35,6 +36,7 @@ from bedrock.domain import (
 )
 
 _MAX_S3_BLOB_BYTES: Final[int] = 67_108_864
+_S3_STREAM_CHUNK_BYTES: Final[int] = 1_048_576
 _NOT_FOUND_CODES: Final[frozenset[str]] = frozenset({"404", "NoSuchKey", "NotFound"})
 
 
@@ -126,11 +128,47 @@ def _verify_head_checksum(
         raise ValueError(msg)
 
 
-def _read_bounded_s3_stream(body: BoundedByteStream, key: str) -> bytes:
-    raw = body.read(_MAX_S3_BLOB_BYTES + 1)
-    if len(raw) > _MAX_S3_BLOB_BYTES:
-        msg = f"S3 object '{key}' exceeds {_MAX_S3_BLOB_BYTES}-byte ceiling."
+def _validate_declared_content_length(raw_length: int | None, key: str) -> int | None:
+    if raw_length is None:
+        return None
+    if raw_length < 0:
+        msg = f"S3 object '{key}' declared negative ContentLength ({raw_length})."
+        raise OSError(msg)
+    if raw_length > _MAX_S3_BLOB_BYTES:
+        msg = (
+            f"S3 object '{key}' declared ContentLength ({raw_length}) "
+            f"exceeding {_MAX_S3_BLOB_BYTES}-byte ceiling."
+        )
         raise BudgetExceededError(msg)
+    return raw_length
+
+
+def _read_bounded_s3_stream(
+    body: BoundedByteStream,
+    key: str,
+    expected_length: int | None = None,
+) -> bytes:
+    chunks: list[bytes] = []
+    total_read = 0
+    budget = LoopBudget(max_steps=_MAX_S3_BLOB_BYTES + 2)
+    while True:
+        budget.tick()
+        read_amt = min(_S3_STREAM_CHUNK_BYTES, (_MAX_S3_BLOB_BYTES + 1) - total_read)
+        chunk = body.read(read_amt)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total_read += len(chunk)
+        if total_read > _MAX_S3_BLOB_BYTES:
+            msg = f"S3 object '{key}' exceeds {_MAX_S3_BLOB_BYTES}-byte ceiling."
+            raise BudgetExceededError(msg)
+    raw = b"".join(chunks)
+    if expected_length is not None and len(raw) != expected_length:
+        msg = (
+            f"Truncated S3 object stream for '{key}': "
+            f"read {len(raw)} of {expected_length} declared bytes."
+        )
+        raise OSError(msg)
     return raw
 
 
@@ -206,7 +244,7 @@ class S3ArtifactLake:
 
     @jezz_callable
     def get_blob(self, sha256_hex: Sha256HexStr) -> BoundedBlobBytes:
-        """Download and verify S3 object bytes matching ``sha256_hex`` (INV-007)."""
+        """Download and verify S3 object bytes matching ``sha256_hex`` (INV-007, INV-012)."""
         obj_key, _ = self._key_and_uri(sha256_hex)
         try:
             resp = self._client.get_object(Bucket=self._cfg.bucket_name, Key=obj_key)
@@ -215,11 +253,12 @@ class S3ArtifactLake:
                 msg = f"S3 artifact '{sha256_hex}' not found in bucket '{self._cfg.bucket_name}'."
                 raise FileNotFoundError(msg) from exc
             raise
+        declared_len = _validate_declared_content_length(resp.get("ContentLength"), obj_key)
         body = resp.get("Body")
         if body is None:
             msg = f"S3 get_object response for '{sha256_hex}' omitted Body stream."
             raise ValueError(msg)
-        raw = _read_bounded_s3_stream(body, obj_key)
+        raw = _read_bounded_s3_stream(body, obj_key, expected_length=declared_len)
         if not verify_content_sha256(raw, sha256_hex):
             msg = f"SHA-256 integrity mismatch reading S3 blob '{sha256_hex}'."
             raise ValueError(msg)
