@@ -8,6 +8,7 @@ from bedrock.gateway.cli import (
     GatewayS3AdminPort,
     GuardedTextStream,
     WritableTextStream,
+    main,
     run_bedrock_cli,
 )
 
@@ -19,5 +20,6 @@ __all__ = (
     "GatewayS3AdminPort",
     "GuardedTextStream",
     "WritableTextStream",
+    "main",
     "run_bedrock_cli",
 )

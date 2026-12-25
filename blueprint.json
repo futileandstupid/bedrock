@@ -1,6 +1,6 @@
 {
   "schema_version": "1.3",
-  "title": "bedrock Blueprint",
+  "title": "futileandstupid/bedrock",
   "profile": "standard",
   "rooms": [
     {
@@ -50,8 +50,8 @@
       "wall_rating": "compartment_wall",
       "module_count": 2,
       "max_modules": 35,
-      "public_symbol_count": 6,
-      "breaker_count": 3,
+      "public_symbol_count": 7,
+      "breaker_count": 4,
       "topological_rank": 0,
       "redline_status": "existing"
     },
@@ -63,8 +63,8 @@
       "wall_rating": "compartment_wall",
       "module_count": 2,
       "max_modules": 35,
-      "public_symbol_count": 1,
-      "breaker_count": 0,
+      "public_symbol_count": 5,
+      "breaker_count": 1,
       "topological_rank": 0,
       "redline_status": "existing"
     },
@@ -1106,6 +1106,14 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "bedrock/gateway::in:main",
+      "room_id": "bedrock/gateway",
+      "symbol_name": "main",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "bedrock/gateway::in:run_bedrock_cli",
       "room_id": "bedrock/gateway",
       "symbol_name": "run_bedrock_cli",
@@ -1114,9 +1122,41 @@
       "redline_status": "existing"
     },
     {
+      "pin_id": "bedrock/index::in:AwsCredentialsResolverProto",
+      "room_id": "bedrock/index",
+      "symbol_name": "AwsCredentialsResolverProto",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/index::in:Boto3SessionProto",
+      "room_id": "bedrock/index",
+      "symbol_name": "Boto3SessionProto",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/index::in:FrozenAwsCredentialsProto",
+      "room_id": "bedrock/index",
+      "symbol_name": "FrozenAwsCredentialsProto",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
       "pin_id": "bedrock/index::in:LanceHybridIndex",
       "room_id": "bedrock/index",
       "symbol_name": "LanceHybridIndex",
+      "direction": "inbound_port",
+      "has_circuit_breaker": true,
+      "redline_status": "existing"
+    },
+    {
+      "pin_id": "bedrock/index::in:resolve_s3_storage_options",
+      "room_id": "bedrock/index",
+      "symbol_name": "resolve_s3_storage_options",
       "direction": "inbound_port",
       "has_circuit_breaker": true,
       "redline_status": "existing"
@@ -1374,9 +1414,21 @@
       "guard_kind": "strict_schema"
     },
     {
+      "breaker_id": "bedrock/gateway::cb:main",
+      "room_id": "bedrock/gateway",
+      "symbol_name": "main",
+      "guard_kind": "jezz_callable"
+    },
+    {
       "breaker_id": "bedrock/gateway::cb:run_bedrock_cli",
       "room_id": "bedrock/gateway",
       "symbol_name": "run_bedrock_cli",
+      "guard_kind": "jezz_callable"
+    },
+    {
+      "breaker_id": "bedrock/index::cb:resolve_s3_storage_options",
+      "room_id": "bedrock/index",
+      "symbol_name": "resolve_s3_storage_options",
       "guard_kind": "jezz_callable"
     }
   ],
@@ -1532,6 +1584,13 @@
       "redline_status": "existing"
     },
     {
+      "riser_id": "bedrock/index=>riser:external_package:boto3",
+      "room_id": "bedrock/index",
+      "kind": "external_package",
+      "target_name": "boto3",
+      "redline_status": "existing"
+    },
+    {
       "riser_id": "bedrock/index=>riser:external_package:jezz",
       "room_id": "bedrock/index",
       "kind": "external_package",
@@ -1576,5 +1635,6 @@
   ],
   "invariant_pins": [],
   "redlines": [],
-  "netlist_digest": "sha256:c4d022b89cb064480e1154472da182c183b9e6f480fb3d04e5150411e62049c7"
+  "netlist_digest": "sha256:5636503587a8373efd7ba5481a289c5fffb46a1ea48638fa50ae30e23068ea6d"
 }
+

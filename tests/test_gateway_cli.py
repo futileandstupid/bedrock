@@ -1,15 +1,18 @@
-"""Stream-injected CLI tests for ``bedrock.gateway.cli`` (INV-009, INV-010)."""
+"""Stream-injected CLI tests for ``bedrock.gateway.cli`` (INV-009, INV-010, INV-015)."""
 
+import argparse
 import io
 import os
+import sys
 import textwrap
-from collections.abc import Mapping
+import tomllib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 from jezz.codes.discovery import discover_workspace_units
-from jezz.guards import ContainedPath
+from jezz.guards import ContainedPath, read_bounded_text
 from jezz.methodology.dossier import EngineeringDossier, audit_pce_dossier
 
 from bedrock.aws import (
@@ -21,7 +24,7 @@ from bedrock.aws import (
     S3SseEnvelope,
     S3VersioningEnvelope,
 )
-from bedrock.gateway import BedrockSealReceipt, BedrockStatusReport, run_bedrock_cli
+from bedrock.gateway import BedrockSealReceipt, BedrockStatusReport, main, run_bedrock_cli
 
 
 class _CliAwsError(Exception):
@@ -303,3 +306,77 @@ def test_bedrock_cli_atomic_seal_writes(tmp_path: Path, monkeypatch: pytest.Monk
     assert bp_cp.resolved_path.read_text("utf-8") == "prior-blueprint"
     assert ds_cp.resolved_path.read_text("utf-8") == "prior-dossier"
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
+
+
+def test_bedrock_cli_main_entrypoint_and_system_exit_guard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """INV-015: pyproject exposes bedrock=bedrock.gateway.cli:main@0.1.1 and guards SystemExit."""
+    repo_root = Path(__file__).resolve().parents[1]
+    pyproject_cp = ContainedPath.from_parts(repo_root, "pyproject.toml")
+    pyproject_doc = tomllib.loads(read_bounded_text(pyproject_cp))
+    project_tbl = pyproject_doc["project"]
+    assert isinstance(project_tbl, Mapping)
+    assert project_tbl["version"] == "0.1.1"
+    scripts_tbl = project_tbl["scripts"]
+    assert isinstance(scripts_tbl, Mapping)
+    assert scripts_tbl["bedrock"] == "bedrock.gateway.cli:main"
+
+    help_err = io.StringIO()
+    assert run_bedrock_cli(("--help",), stdout=io.StringIO(), stderr=help_err) == 0
+    assert help_err.getvalue() == ""
+    assert run_bedrock_cli(("status", "--help"), stdout=io.StringIO(), stderr=io.StringIO()) == 0
+
+    bad_top_err = io.StringIO()
+    assert run_bedrock_cli(("--bogus-flag",), stdout=io.StringIO(), stderr=bad_top_err) == 2
+    assert "bedrock error:" in bad_top_err.getvalue()
+
+    bad_sub_err = io.StringIO()
+    bad_sub_rc = run_bedrock_cli(
+        ("status", "--bogus-flag"),
+        stdout=io.StringIO(),
+        stderr=bad_sub_err,
+    )
+    assert bad_sub_rc == 2
+    assert "bedrock error:" in bad_sub_err.getvalue()
+
+    monkeypatch.setattr(sys, "argv", ["bedrock", "--help"])
+    with pytest.raises(SystemExit) as ok_exit:
+        main()
+    assert ok_exit.value.code == 0
+
+    monkeypatch.setattr(sys, "argv", ["bedrock", "--bogus-flag"])
+    with pytest.raises(SystemExit) as err_exit:
+        main()
+    assert err_exit.value.code == 2
+
+
+def test_bedrock_cli_system_exit_code_normalization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """INV-015: run_bedrock_cli maps SystemExit(None|0) to 0, 1 to 1, and other codes to 2."""
+    exit_codes: list[int | str | None] = [None, 1, 2, "custom parser abort"]
+
+    def _raise_next_exit(
+        _self: argparse.ArgumentParser,
+        _args: Sequence[str] | None = None,
+    ) -> argparse.Namespace:
+        raise SystemExit(exit_codes.pop(0))
+
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", _raise_next_exit)
+
+    none_err = io.StringIO()
+    assert run_bedrock_cli(("status",), stdout=io.StringIO(), stderr=none_err) == 0
+    assert none_err.getvalue() == ""
+
+    one_err = io.StringIO()
+    assert run_bedrock_cli(("status",), stdout=io.StringIO(), stderr=one_err) == 1
+    assert "bedrock error:" in one_err.getvalue()
+
+    two_err = io.StringIO()
+    assert run_bedrock_cli(("status",), stdout=io.StringIO(), stderr=two_err) == 2
+    assert "bedrock error:" in two_err.getvalue()
+
+    msg_err = io.StringIO()
+    assert run_bedrock_cli(("status",), stdout=io.StringIO(), stderr=msg_err) == 2
+    assert "bedrock error: custom parser abort" in msg_err.getvalue()

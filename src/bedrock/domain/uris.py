@@ -24,7 +24,9 @@ type BoundedBlobBytes = Annotated[bytes, Field(max_length=67_108_864)]
 
 ALLOWED_VAULT_URI_SCHEMES: Final[frozenset[str]] = frozenset({"keychain", "pass", "op", "env"})
 _ENV_VAR_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
-_VAULT_SEG_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:@-]{0,127}$")
+_VAULT_SEG_RE: Final[re.Pattern[str]] = re.compile(
+    r"^[A-Za-z0-9_](?:[A-Za-z0-9_.:@ -]{0,126}[A-Za-z0-9_.:@-])?$"
+)
 _SHA256_HEX_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -54,6 +56,10 @@ class ArtifactRef(BaseModel):
     media_type: ShortText = "application/octet-stream"
 
 
+def _has_control_chars(text: str) -> bool:
+    return any(ord(ch) < 32 or ord(ch) == 127 for ch in text)
+
+
 def _validate_vault_segments(
     scheme: str,
     segments: tuple[str, ...],
@@ -81,23 +87,25 @@ def _validate_vault_segments(
 @jezz_callable
 def parse_credential_vault_uri(raw_uri: ShortText) -> CredentialVaultUriRef:
     """Parse and validate a credential URI across closed ``ALLOWED_VAULT_URI_SCHEMES``."""
-    cleaned = raw_uri.strip()
-    if "://" not in cleaned or "\x00" in cleaned:
+    if raw_uri != raw_uri.strip() or _has_control_chars(raw_uri):
+        msg = "Credential URI must not contain control characters or leading/trailing whitespace."
+        raise ValueError(msg)
+    if "://" not in raw_uri:
         msg = (
             "Credential URI must declare an explicit 'keychain://', 'pass://', 'op://', "
             "or 'env://' scheme."
         )
         raise ValueError(msg)
-    raw_scheme, remainder = cleaned.split("://", maxsplit=1)
+    raw_scheme, remainder = raw_uri.split("://", maxsplit=1)
     scheme_low = raw_scheme.lower()
     if scheme_low not in ALLOWED_VAULT_URI_SCHEMES or not remainder or remainder.endswith("/"):
-        msg = f"Unsupported or malformed credential URI scheme in '{cleaned}'."
+        msg = f"Unsupported or malformed credential URI scheme in '{raw_uri}'."
         raise ValueError(msg)
     raw_parts = tuple(remainder.split("/"))
     if any(not part or part in {".", ".."} for part in raw_parts):
-        msg = f"Credential URI '{cleaned}' contains empty or traversal segments."
+        msg = f"Credential URI '{raw_uri}' contains empty or traversal segments."
         raise ValueError(msg)
-    typed_scheme = _validate_vault_segments(scheme_low, raw_parts, cleaned)
+    typed_scheme = _validate_vault_segments(scheme_low, raw_parts, raw_uri)
     canonical = f"{typed_scheme}://{'/'.join(raw_parts)}"
     return CredentialVaultUriRef(scheme=typed_scheme, segments=raw_parts, uri=canonical)
 
