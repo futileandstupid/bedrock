@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-BEDROCK-07-03-GATEWAY",
+  "mandate_id": "MND-BEDROCK-07-03-GATEWAY",
+  "head_sha": "304f8d25ff4a715cdb4024f9fb061bc689495f24",
+  "red_attestation_digest": "sha256:c54ebe4a3b4976b12adb684f4b599da9ede6005ebac401df26ec2927a1343d8d",
+  "green_test_digest": "sha256:d9c4a91e578f4d1446c4dcdd6895f57404165a787a960b86c0096a1c37c4e5eb",
+  "artifact_digest": "sha256:90e4ed7304fefeb74f2b114f67586553d17a4030473d5c6248470609d5f358f6",
+  "dossier_relpath": ".jezz/dossiers/PRM-BEDROCK-07-03-GATEWAY.json",
+  "contract_obligations_checked": 10,
+  "sealed_at_iso": "2026-12-25T03:08:32Z",
+  "receipt_seal": "sha256:92e66e9351d18e684276fc0add36ad5b05d167d646a6bcfef354d11e15e6ab99"
+}

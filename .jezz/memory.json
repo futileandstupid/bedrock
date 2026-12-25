@@ -103,6 +103,44 @@
         "test_s3_lake_prechecked_content_length_and_chunked_truncation",
         "test_bedrock_cli_atomic_seal_writes"
       ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-07-01-DOMAIN",
+      "title": "Slice 1 — Vault URI Interior-Space Parity with jezz.secrets (INV-013)",
+      "artifact_digest": "ed126632edc5373e44a28bc3f54360e74afd8f7ea5228d83de5220b10d85e3a5",
+      "invariants": [
+        "INV-013 (bedrock.domain.uris.parse_credential_vault_uri): parse_credential_vault_uri accepts interior ASCII spaces (0x20, segment length 1..128) across pass://, op://, and keychain:// path segments matching jezz.secrets while rejecting leading or trailing spaces, control characters, leading hyphen flags, traversal segments, empty segments, and spaces in env:// variable names."
+      ],
+      "contract_symbols": [
+        "bedrock.domain.uris.parse_credential_vault_uri",
+        "test_vault_uri_interior_spaces_and_fail_closed_guards"
+      ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-07-02-INDEX",
+      "title": "Slice 2 — LanceHybridIndex s3:// Boto3 Credential-Chain Bridging (INV-014)",
+      "artifact_digest": "cc81a0b6756a44c210046cd4c0b9093e4fcc7c19d55493a6c2b35476744f3778",
+      "invariants": [
+        "INV-014 (bedrock.index.lance_store.resolve_s3_storage_options): LanceHybridIndex forwards caller-supplied storage_options or resolves frozen credentials and aws_region from boto3.Session via resolve_s3_storage_options for canonical s3:// targets, omits boto3 invocation for local ContainedPath targets, and maintains zero lateral imports from bedrock.aws."
+      ],
+      "contract_symbols": [
+        "bedrock.index.lance_store.resolve_s3_storage_options",
+        "bedrock.index.lance_store.LanceHybridIndex",
+        "test_resolve_s3_storage_options_and_lance_s3_bridging"
+      ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-07-03-GATEWAY",
+      "title": "Slice 3 — Console Script Entrypoint bedrock.gateway.cli:main & SystemExit Guard (INV-015)",
+      "artifact_digest": "90e4ed7304fefeb74f2b114f67586553d17a4030473d5c6248470609d5f358f6",
+      "invariants": [
+        "INV-015 (bedrock.gateway.cli.main): pyproject.toml declares version 0.1.1 and console script bedrock = bedrock.gateway.cli:main, bedrock.gateway.cli.main delegates sys.argv[1:] to run_bedrock_cli, and run_bedrock_cli translates SystemExit cleanly into exit code 0 or structured stderr diagnostics without uncaught tracebacks."
+      ],
+      "contract_symbols": [
+        "bedrock.gateway.cli.main",
+        "bedrock.gateway.cli.run_bedrock_cli",
+        "test_bedrock_cli_main_entrypoint_and_system_exit_guard"
+      ]
     }
   ],
   "architectural_notes": [],

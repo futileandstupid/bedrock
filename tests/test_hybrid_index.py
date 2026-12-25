@@ -1,9 +1,14 @@
 """LanceDB hybrid BM25 + vector ranking and provenance closure tests (INV-008)."""
 
+import ast
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
+import boto3
+import lancedb
 import pytest
-from jezz.guards import ContainedPath
+from jezz.guards import ContainedPath, read_bounded_text
 
 from bedrock.domain import (
     HybridIndexPort,
@@ -11,8 +16,54 @@ from bedrock.domain import (
     ProvenanceSpan,
     compute_sha256_hex,
 )
-from bedrock.index import LanceHybridIndex
+from bedrock.index import (
+    AwsCredentialsResolverProto,
+    Boto3SessionProto,
+    FrozenAwsCredentialsProto,
+    LanceHybridIndex,
+    resolve_s3_storage_options,
+)
 from bedrock.local import LocalCasArtifactLake
+
+
+@dataclass(frozen=True)
+class _FakeFrozenCreds:
+    access_key: str | None = None
+    secret_key: str | None = None
+    token: str | None = None
+
+
+@dataclass(frozen=True)
+class _FakeCredsResolver:
+    frozen: FrozenAwsCredentialsProto | None = None
+
+    def get_frozen_credentials(self) -> FrozenAwsCredentialsProto | None:
+        return self.frozen
+
+
+@dataclass(frozen=True)
+class _FakeBoto3Session:
+    region_name: str | None = None
+    creds: AwsCredentialsResolverProto | None = None
+
+    def get_credentials(self) -> AwsCredentialsResolverProto | None:
+        return self.creds
+
+
+@dataclass
+class _ConnectSpy:
+    connect_calls: list[tuple[str, dict[str, str] | None]] = field(default_factory=list)
+    session_regions: list[str | None] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _EmptyS3LanceConn:
+    """Offline LanceDB connection fake raising ``FileNotFoundError`` for unopened tables."""
+
+    uri: str
+
+    def open_table(self, name: str) -> object:
+        raise FileNotFoundError(f"{self.uri}:{name}")
 
 
 def _build_span_passage(
@@ -141,3 +192,134 @@ def test_hybrid_index_rejects_broken_provenance_and_uncontained_uri(tmp_path: Pa
 
     with pytest.raises(ValueError, match="s3://"):
         LanceHybridIndex("relative/uncontained/dir")
+
+
+def test_resolve_s3_storage_options_and_lance_s3_bridging(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """INV-014: resolve_s3_storage_options bridges frozen boto3 credentials into s3:// LanceDB."""
+    sts_session: Boto3SessionProto = _FakeBoto3Session(
+        region_name="us-west-2",
+        creds=_FakeCredsResolver(
+            _FakeFrozenCreds(
+                access_key="test-access-id",
+                secret_key="test-secret-val",
+                token="test-session-tok",
+            )
+        ),
+    )
+    assert resolve_s3_storage_options(session=sts_session) == {
+        "aws_access_key_id": "test-access-id",
+        "aws_secret_access_key": "test-secret-val",
+        "aws_session_token": "test-session-tok",
+        "aws_region": "us-west-2",
+    }
+    assert resolve_s3_storage_options(" eu-central-1 ", session=sts_session)["aws_region"] == (
+        "eu-central-1"
+    )
+
+    static_session: Boto3SessionProto = _FakeBoto3Session(
+        region_name=None,
+        creds=_FakeCredsResolver(
+            _FakeFrozenCreds(access_key="static-id", secret_key="static-secret", token="")
+        ),
+    )
+    assert resolve_s3_storage_options(session=static_session) == {
+        "aws_access_key_id": "static-id",
+        "aws_secret_access_key": "static-secret",
+    }
+    assert resolve_s3_storage_options(session=_FakeBoto3Session()) == {}
+    assert (
+        resolve_s3_storage_options(
+            session=_FakeBoto3Session(creds=_FakeCredsResolver(_FakeFrozenCreds(access_key="only")))
+        )
+        == {}
+    )
+
+    spy = _ConnectSpy()
+
+    def _fake_session(*, region_name: str | None = None) -> Boto3SessionProto:
+        spy.session_regions.append(region_name)
+        return sts_session
+
+    def _fake_connect(
+        uri: str,
+        *,
+        storage_options: Mapping[str, str] | None = None,
+    ) -> _EmptyS3LanceConn:
+        copied = dict(storage_options) if storage_options is not None else None
+        spy.connect_calls.append((uri, copied))
+        return _EmptyS3LanceConn(uri)
+
+    monkeypatch.setattr(boto3, "Session", _fake_session)
+    monkeypatch.setattr(lancedb, "connect", _fake_connect)
+
+    s3_idx = LanceHybridIndex("s3://futile-bedrock-lake/lancedb", aws_region="us-east-1")
+    assert s3_idx.search_hybrid("research", "probe") == ()
+    assert spy.session_regions == ["us-east-1"]
+    assert spy.connect_calls == [
+        (
+            "s3://futile-bedrock-lake/lancedb",
+            {
+                "aws_access_key_id": "test-access-id",
+                "aws_secret_access_key": "test-secret-val",
+                "aws_session_token": "test-session-tok",
+                "aws_region": "us-east-1",
+            },
+        )
+    ]
+
+
+def test_lance_s3_overrides_fallbacks_and_local_no_boto(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """INV-014: Explicit storage_options, empty fallback, local no-boto, and zero aws imports."""
+    spy = _ConnectSpy()
+
+    def _fake_empty_session(*, region_name: str | None = None) -> Boto3SessionProto:
+        spy.session_regions.append(region_name)
+        return _FakeBoto3Session()
+
+    def _fake_connect(
+        uri: str,
+        *,
+        storage_options: Mapping[str, str] | None = None,
+    ) -> _EmptyS3LanceConn:
+        copied = dict(storage_options) if storage_options is not None else None
+        spy.connect_calls.append((uri, copied))
+        return _EmptyS3LanceConn(uri)
+
+    monkeypatch.setattr(boto3, "Session", _fake_empty_session)
+    monkeypatch.setattr(lancedb, "connect", _fake_connect)
+
+    explicit_opts = {
+        "aws_region": "ap-northeast-1",
+        "aws_access_key_id": "explicit-id",
+        "aws_secret_access_key": "explicit-secret",
+    }
+    LanceHybridIndex("s3://futile-bedrock-lake/explicit", storage_options=explicit_opts)
+    assert spy.session_regions == []
+    assert spy.connect_calls[0] == ("s3://futile-bedrock-lake/explicit", explicit_opts)
+
+    LanceHybridIndex("s3://futile-bedrock-lake/fallback")
+    assert spy.session_regions == [None]
+    assert spy.connect_calls[1] == ("s3://futile-bedrock-lake/fallback", None)
+
+    local_cp = ContainedPath.from_parts(tmp_path, "local_nvme_no_boto")
+    LanceHybridIndex(local_cp, aws_region="us-east-1")
+    assert spy.session_regions == [None]
+    assert spy.connect_calls[2] == (str(local_cp.resolved_path), None)
+
+    repo_root = Path(__file__).resolve().parents[1]
+    for rel in ("src/bedrock/index/lance_store.py", "src/bedrock/index/__init__.py"):
+        tree = ast.parse(read_bounded_text(ContainedPath.from_parts(repo_root, rel)), filename=rel)
+        imported = [
+            node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+        ] + [
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        ]
+        assert not any(mod == "bedrock.aws" or mod.startswith("bedrock.aws.") for mod in imported)

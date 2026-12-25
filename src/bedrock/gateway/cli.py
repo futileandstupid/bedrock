@@ -1,4 +1,4 @@
-"""Zero-print stream-injected ``bedrock`` CLI gateway (status, reconcile, seal — INV-009)."""
+"""Zero-print stream-injected ``bedrock`` CLI gateway (INV-009, INV-015)."""
 
 import argparse
 import os
@@ -196,7 +196,11 @@ def _build_bedrock_arg_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_status = sub.add_parser("status", help="Inspect read-only Bedrock manifest and AWS posture.")
+    p_status = sub.add_parser(
+        "status",
+        help="Inspect read-only Bedrock manifest and AWS posture.",
+        exit_on_error=False,
+    )
     p_status.add_argument("--manifest", default="bedrock.toml")
     p_status.add_argument("--offline", action="store_true", default=False)
     p_status.add_argument(
@@ -209,6 +213,7 @@ def _build_bedrock_arg_parser() -> argparse.ArgumentParser:
     p_rec = sub.add_parser(
         "reconcile",
         help="Plan or converge non-destructive AWS S3 and DynamoDB resources.",
+        exit_on_error=False,
     )
     p_rec.add_argument("--manifest", default="bedrock.toml")
     p_rec.add_argument("--apply", action="store_true", default=False)
@@ -222,6 +227,7 @@ def _build_bedrock_arg_parser() -> argparse.ArgumentParser:
     p_seal = sub.add_parser(
         "seal",
         help="Seal workspace blueprint.json and 5-phase PCE dossier.json.",
+        exit_on_error=False,
     )
     p_seal.add_argument("--blueprint", default="blueprint.json")
     p_seal.add_argument("--dossier", default="dossier.json")
@@ -479,6 +485,20 @@ _CLI_COMMAND_DISPATCH: Final[Mapping[str, _SubcommandHandler]] = MappingProxyTyp
 )
 
 
+def _handle_cli_system_exit(
+    exc: SystemExit,
+    err_stream: WritableTextStream,
+) -> CliExitCode:
+    code = exc.code
+    is_plain_int = isinstance(code, int) and not isinstance(code, bool)
+    if code is None or (is_plain_int and code == 0):
+        return 0
+    exit_code: CliExitCode = 1 if (is_plain_int and code == 1) else 2
+    detail = f"argument parser exited with status {code}" if is_plain_int else str(code)
+    _write_stream(err_stream, f"bedrock error: {detail}")
+    return exit_code
+
+
 @jezz_callable
 def run_bedrock_cli(
     argv: Annotated[Sequence[ShortText], Field(max_length=64)],
@@ -504,10 +524,18 @@ def run_bedrock_cli(
             dynamo_client=dynamo_client,
         )
         return _CLI_COMMAND_DISPATCH[str(ns.command)](ns, env)
+    except SystemExit as exc:
+        return _handle_cli_system_exit(exc, err_stream)
     except (argparse.ArgumentError, ValueError, OSError, BedrockPartialReconcileError) as exc:
         _write_stream(err_stream, f"bedrock error: {exc}")
         return 2
 
 
-if __name__ == "__main__":
+@jezz_callable
+def main() -> None:
+    """Console script entrypoint for the ``bedrock`` CLI (INV-015)."""
     raise SystemExit(run_bedrock_cli(tuple(sys.argv[1:])))
+
+
+if __name__ == "__main__":
+    main()

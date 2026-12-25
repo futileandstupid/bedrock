@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from jezz.guards import ContainedPath
+from jezz.secrets import parse_keychain_uri, parse_op_uri, parse_pass_uri
 from pydantic import ValidationError
 
 from bedrock.domain import (
@@ -243,6 +244,58 @@ def test_vault_uri_and_manifest_reconciliation_plan(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="IPv4"):
         parse_bedrock_manifest_toml(toml_doc.replace("futile-bedrock-lake", "192.168.1.10", 1))
+
+
+def test_vault_uri_interior_spaces_and_fail_closed_guards() -> None:
+    """INV-013: Vault URIs admit interior ASCII spaces (1..128) matching jezz.secrets."""
+    gemini_uri = "pass://AI-Keys/Gemini Developer API/API Key"
+    gemini_ref = parse_credential_vault_uri(gemini_uri)
+    jezz_gemini = parse_pass_uri(gemini_uri)
+    assert gemini_ref.scheme == "pass" and gemini_ref.uri == jezz_gemini.uri
+    assert gemini_ref.segments == ("AI-Keys", "Gemini Developer API", "API Key")
+
+    cap_uri = "pass://AI-Keys/Capacities/API Key"
+    assert parse_credential_vault_uri(cap_uri).uri == parse_pass_uri(cap_uri).uri
+
+    op_uri = "op://Shared Infra/AWS Prod/API Credentials/Secret Access Key"
+    op_ref = parse_credential_vault_uri(op_uri)
+    assert op_ref.scheme == "op" and op_ref.uri == parse_op_uri(op_uri).uri
+
+    kc_uri = "keychain://Gemini Developer API/Default Account"
+    kc_ref = parse_credential_vault_uri(kc_uri)
+    assert kc_ref.scheme == "keychain" and kc_ref.uri == parse_keychain_uri(kc_uri).uri
+
+    max_seg = "A" + (" " * 126) + "Z"
+    assert parse_credential_vault_uri("pass://a/b/c").segments == ("a", "b", "c")
+    assert parse_credential_vault_uri(f"pass://AI-Keys/{max_seg}/Key").segments[1] == max_seg
+
+    rejected_uris = (
+        " pass://AI-Keys/Capacities/API Key",
+        "pass://AI-Keys/Capacities/API Key ",
+        "pass:// AI-Keys/Capacities/API Key",
+        "pass://AI-Keys/ Capacities/API Key",
+        "pass://AI-Keys/Capacities /API Key",
+        "op://Infra/ Item/Key",
+        "keychain://Service /Account",
+        "pass://AI-Keys/Gemini\tAPI/API Key",
+        "pass://AI-Keys/Gemini\nAPI/API Key",
+        "pass://AI-Keys/Gemini\rAPI/API Key",
+        "pass://AI-Keys/Capacities/API Key\n",
+        "pass://AI-Keys/Gemini\x7fAPI/API Key",
+        "pass://AI-Keys/Gemini\x1fAPI/API Key",
+        "pass://AI-Keys/-option flag/API Key",
+        "pass://AI-Keys/./API Key",
+        "pass://AI-Keys/../API Key",
+        "pass://AI-Keys//API Key",
+        "pass://AI-Keys/Capacities/",
+        f"pass://AI-Keys/{'A' * 129}/Key",
+        "env://GEMINI API KEY",
+        "env:// GEMINI_API_KEY",
+        "env://GEMINI_API_KEY ",
+    )
+    for bad_uri in rejected_uris:
+        with pytest.raises(ValueError):
+            parse_credential_vault_uri(bad_uri)
 
 
 def test_runtime_checkable_ports_and_domain_receipts() -> None:

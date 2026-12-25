@@ -1,4 +1,4 @@
-"""LanceDB local NVMe and ``s3://`` hybrid BM25 + vector retrieval adapter (INV-008)."""
+"""LanceDB local NVMe and ``s3://`` hybrid BM25 + vector retrieval adapter (INV-008, INV-014)."""
 
 import math
 import re
@@ -7,8 +7,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Final, Protocol
 
+import boto3
 import lancedb
 from jezz.guards import (
+    BoundedText,
     ContainedPath,
     FiniteFloat,
     IdentifierStr,
@@ -37,6 +39,34 @@ _TOKEN_RE: Final[re.Pattern[str]] = re.compile(r"[a-z0-9_]+")
 _S3_LANCE_URI_RE: Final[re.Pattern[str]] = re.compile(
     r"^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[A-Za-z0-9_./-]{1,512}$"
 )
+
+
+class FrozenAwsCredentialsProto(Protocol):
+    """Structural frozen credential view returned by ``get_frozen_credentials()``."""
+
+    @property
+    def access_key(self) -> str | None: ...
+
+    @property
+    def secret_key(self) -> str | None: ...
+
+    @property
+    def token(self) -> str | None: ...
+
+
+class AwsCredentialsResolverProto(Protocol):
+    """Structural credential resolver view returned by ``boto3.Session.get_credentials()``."""
+
+    def get_frozen_credentials(self) -> FrozenAwsCredentialsProto | None: ...
+
+
+class Boto3SessionProto(Protocol):
+    """Structural ``boto3.Session`` protocol supporting offline credential-chain testing."""
+
+    @property
+    def region_name(self) -> str | None: ...
+
+    def get_credentials(self) -> AwsCredentialsResolverProto | None: ...
 
 
 class _LanceMergeBuilderProto(Protocol):
@@ -221,6 +251,77 @@ def _rank_hybrid_candidates(
     return tuple(hits[:top_k])
 
 
+def _build_default_boto3_session(explicit_region: str) -> Boto3SessionProto:
+    session: Boto3SessionProto = boto3.Session(region_name=explicit_region or None)
+    return session
+
+
+def _extract_frozen_credential_options(
+    session: Boto3SessionProto,
+) -> dict[IdentifierStr, ShortText]:
+    creds = session.get_credentials()
+    frozen = creds.get_frozen_credentials() if creds is not None else None
+    if frozen is None:
+        return {}
+    access_key = (frozen.access_key or "").strip()
+    secret_key = (frozen.secret_key or "").strip()
+    if not (access_key and secret_key):
+        return {}
+    resolved: dict[IdentifierStr, ShortText] = {
+        "aws_access_key_id": access_key,
+        "aws_secret_access_key": secret_key,
+    }
+    session_token = (frozen.token or "").strip()
+    if session_token:
+        resolved["aws_session_token"] = session_token
+    return resolved
+
+
+@jezz_callable
+def resolve_s3_storage_options(
+    aws_region: BoundedText = "",
+    *,
+    session: Annotated[Boto3SessionProto, InstanceGuard(object)] | None = None,
+) -> dict[IdentifierStr, ShortText]:
+    """Resolve Arrow ``object_store`` S3 credentials and region via ``boto3.Session``."""
+    explicit_region = aws_region.strip()
+    active_session = (
+        session if session is not None else _build_default_boto3_session(explicit_region)
+    )
+    options = _extract_frozen_credential_options(active_session)
+    resolved_region = explicit_region or (active_session.region_name or "").strip()
+    if resolved_region:
+        options["aws_region"] = resolved_region
+    return options
+
+
+def _connect_lance_db(
+    uri: str,
+    *,
+    is_s3_target: bool,
+    storage_options: Mapping[IdentifierStr, ShortText] | None,
+    aws_region: str,
+) -> _LanceConnectionProto:
+    if not is_s3_target:
+        local_conn: _LanceConnectionProto = lancedb.connect(uri)
+        return local_conn
+    if storage_options is not None:
+        explicit_conn: _LanceConnectionProto = lancedb.connect(
+            uri,
+            storage_options=dict(storage_options),
+        )
+        return explicit_conn
+    resolved_options = resolve_s3_storage_options(aws_region=aws_region)
+    if resolved_options:
+        bridged_conn: _LanceConnectionProto = lancedb.connect(
+            uri,
+            storage_options=resolved_options,
+        )
+        return bridged_conn
+    fallback_conn: _LanceConnectionProto = lancedb.connect(uri)
+    return fallback_conn
+
+
 class LanceHybridIndex:
     """Embedded LanceDB ``HybridIndexPort`` enforcing ``ProvenanceSpan`` closure (INV-008)."""
 
@@ -231,16 +332,25 @@ class LanceHybridIndex:
         *,
         table_name: IdentifierStr = "passages",
         artifact_lake: Annotated[ArtifactLakePort, InstanceGuard(object)] | None = None,
+        storage_options: (
+            Annotated[Mapping[IdentifierStr, ShortText], Field(max_length=32)] | None
+        ) = None,
+        aws_region: BoundedText = "",
     ) -> None:
         """Connect LanceDB against a confined local NVMe ``ContainedPath`` or ``s3://`` URI."""
         uri = _resolve_lance_storage_uri(storage_target)
+        is_s3 = not isinstance(storage_target, ContainedPath)
         self._cfg: _LanceIndexConfig = _LanceIndexConfig(
             storage_uri=uri,
             table_name=table_name,
             artifact_lake=artifact_lake,
         )
-        conn: _LanceConnectionProto = lancedb.connect(uri)
-        self._db: _LanceConnectionProto = conn
+        self._db: _LanceConnectionProto = _connect_lance_db(
+            uri,
+            is_s3_target=is_s3,
+            storage_options=storage_options,
+            aws_region=aws_region,
+        )
 
     def _open_existing_table(self) -> _LanceTableProto | None:
         try:
