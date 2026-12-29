@@ -10,7 +10,7 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = [
-    "boto3>=1.36.0",
+    "boto3>=1.45.6",
     "icontract>=2.7.3",
     "jezz>=0.9.3",
     "lancedb>=0.20.0",
@@ -28,11 +28,11 @@ packages = ["src/bedrock"]
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.170.32",
-    "mypy>=2.4.1",
+    "hypothesis>=6.177.1",
+    "mypy>=2.5.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.8",
 ]
 
 [tool.pytest.ini_options]
