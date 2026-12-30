@@ -12,13 +12,13 @@ requires-python = ">=3.14"
 dependencies = [
     "boto3>=1.45.6",
     "icontract>=2.7.3",
-    "jezz>=0.9.3",
+    "jezz>=0.9.4",
     "lancedb>=0.20.0",
     "pydantic>=2.14.4",
 ]
 
 [tool.uv.sources]
-jezz = { git = "https://github.com/futileandstupid/jezz.git", tag = "v0.9.3" }
+jezz = { git = "https://github.com/futileandstupid/jezz.git", tag = "v0.9.4" }
 
 [project.scripts]
 bedrock = "bedrock.gateway.cli:main"
