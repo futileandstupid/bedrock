@@ -53,7 +53,7 @@ jobs:
           uv run jezz prove . --symbol next_cas_version --require-deductive
 
       - name: Enforce Jezz JBC v1.3, Blueprint LVS, and Z3 Contract Proof Gate
-        uses: futileandstupid/jezz@v0.9.3
+        uses: futileandstupid/jezz@v0.9.4
         with:
           mode: ${{ github.event_name == 'pull_request' && 'both' || 'full' }}
           language: "python"
