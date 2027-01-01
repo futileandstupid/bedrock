@@ -1,10 +1,14 @@
-"""Public perimeter exports for ``bedrock.aws`` S3, DynamoDB, and bootstrap reconciler."""
+"""Public perimeter exports for ``bedrock.aws`` S3, DynamoDB, graph, and bootstrap reconciler."""
 
 from bedrock.aws.dynamo_state import (
     DynamoAttrValue,
     DynamoGetItemEnvelope,
     DynamoOperationalStateStore,
     DynamoQueryEnvelope,
+)
+from bedrock.aws.graph_store import (
+    AwsDynamoS3CorpusGraph,
+    DynamoGraphClientProto,
 )
 from bedrock.aws.reconciler import (
     AwsReconciliationReport,
@@ -27,6 +31,7 @@ from bedrock.aws.s3_lake import (
 )
 
 __all__ = (
+    "AwsDynamoS3CorpusGraph",
     "AwsReconciliationReport",
     "BedrockPartialReconcileError",
     "BoundedByteStream",
@@ -34,6 +39,7 @@ __all__ = (
     "DynamoBillingSummary",
     "DynamoDescribeTableEnvelope",
     "DynamoGetItemEnvelope",
+    "DynamoGraphClientProto",
     "DynamoOperationalStateStore",
     "DynamoQueryEnvelope",
     "DynamoTableBody",

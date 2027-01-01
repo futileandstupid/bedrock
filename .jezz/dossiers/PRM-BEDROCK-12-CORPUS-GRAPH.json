@@ -1,0 +1,12 @@
+{
+  "permit_id": "PRM-BEDROCK-12-CORPUS-GRAPH",
+  "mandate_id": "MND-BEDROCK-12-CORPUS-GRAPH",
+  "head_sha": "a096c1ad6284188eef08324e2ed9c79618329ba3",
+  "red_attestation_digest": "sha256:e3a55f1304d4022ec748b27fb71b9d7d819fb2a1beefd19fe670bc26edbf2fe5",
+  "green_test_digest": "sha256:99d188cb488cf69c043df473bef79d1f1f42288dc0c3ba5ab6fb7dd21b94b971",
+  "artifact_digest": "sha256:eaf57fca80c3552e4d801bd83ec5fdea6532decfd40211cb83a5be8edd8d2a3f",
+  "dossier_relpath": ".jezz/dossiers/PRM-BEDROCK-12-CORPUS-GRAPH.json",
+  "contract_obligations_checked": 10,
+  "sealed_at_iso": "2027-01-01T18:18:01Z",
+  "receipt_seal": "sha256:7c6fb74e27f31901f04aebe4e1df83173788698a8dfa830d47397dc730c5be52"
+}

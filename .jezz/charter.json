@@ -1,7 +1,7 @@
 {
   "charter_id": "CHR-BEDROCK-01",
   "title": "Bedrock Persistence, Artifact Lake, and Hybrid Index Substrate",
-  "vision": "Domain-agnostic rank-1 persistence substrate implementing content-addressed S3 and local CAS artifact lakes, DynamoDB and SQLite optimistic-CAS operational state stores, LanceDB hybrid BM25 and vector retrieval indexes, and a declarative dry-run/apply AWS resource reconciler.",
+  "vision": "Domain-agnostic rank-1 persistence substrate implementing content-addressed S3 and local CAS artifact lakes, DynamoDB and SQLite optimistic-CAS operational state stores, indexed two-stratum property graphs, LanceDB hybrid BM25 and vector retrieval indexes, and a declarative dry-run/apply AWS resource reconciler.",
   "reality_probe": {
     "detected_manifests": [
       "pyproject.toml"
@@ -36,9 +36,9 @@
   "resolutions": [
     {
       "axis": "domain_ontology",
-      "summary": "Three orthogonal hexagonal ports (ArtifactLakePort, OperationalStatePort, HybridIndexPort) enforcing SHA-256 content addressing, monotonic optimistic CAS version transitions, and provenance byte-span closure.",
+      "summary": "Four orthogonal hexagonal ports (ArtifactLakePort, OperationalStatePort, HybridIndexPort, CorpusGraphPort) enforcing SHA-256 content addressing, monotonic optimistic CAS version transitions, immutable G_d vs versioned G_Sigma graph strata, and provenance byte-span closure.",
       "decided_constraints": [
-        "Three orthogonal hexagonal ports (ArtifactLakePort, OperationalStatePort, HybridIndexPort) enforcing SHA-256 content addressing, monotonic optimistic CAS version transitions, and provenance byte-span closure."
+        "Four orthogonal hexagonal ports (ArtifactLakePort, OperationalStatePort, HybridIndexPort, CorpusGraphPort) enforcing SHA-256 content addressing, monotonic optimistic CAS version transitions, immutable G_d vs versioned G_Sigma graph strata, and provenance byte-span closure."
       ]
     },
     {
@@ -50,9 +50,9 @@
     },
     {
       "axis": "scope_and_exclusions",
-      "summary": "Six sequential mandate slices (domain, local, aws, index, gateway, hardening) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories.",
+      "summary": "Seven sequential mandate slices (domain, local, aws, index, gateway, hardening, corpus_graph) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories.",
       "decided_constraints": [
-        "Six sequential mandate slices (domain, local, aws, index, gateway, hardening) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories."
+        "Seven sequential mandate slices (domain, local, aws, index, gateway, hardening, corpus_graph) inside src/bedrock/ with zero upward imports from alloy or downstream agent repositories."
       ]
     }
   ],
@@ -417,6 +417,99 @@
         "Replacing deterministic in-process GateAttestation construction in bedrock seal."
       ],
       "open_ambiguities": []
+    },
+    {
+      "mandate_id": "MND-BEDROCK-12-CORPUS-GRAPH",
+      "title": "Slice 7 — Domain-Agnostic Indexed Property-Graph Substrate, Dual Adapters, and Vertex Blocking",
+      "objective": "Add Option B domain-agnostic indexed property-graph schemas, deductive Z3 query limit kernel, CorpusGraphPort, LocalSqliteCorpusGraph, single-table AwsDynamoS3CorpusGraph, and LanceHybridIndex vertex blocking for bedrock v0.2.0.",
+      "invariants": [
+        {
+          "invariant_id": "INV-016",
+          "statement": "INV-BDK-GRAPH-001: Closed frozen domain schemas GraphVertexRecord, GraphEdgeRecord, StoredDocumentSubgraph, and GraphVertexSearchHit plus runtime-checkable CorpusGraphPort define a rank-1 property-graph substrate with zero upward epistemic or LLM imports.",
+          "verification_symbol": "bedrock.domain.ports.CorpusGraphPort"
+        },
+        {
+          "invariant_id": "INV-017",
+          "statement": "INV-BDK-GRAPH-002: StoredDocumentSubgraph enforces unique vertex and edge IDs, non-empty artifact-matched ProvenanceSpan ranges, intra-document endpoint closure, immutable per-document sealing, and optimistic-CAS overlay transitions rejecting G_d overwrites.",
+          "verification_symbol": "bedrock.domain.graph.StoredDocumentSubgraph"
+        },
+        {
+          "invariant_id": "INV-018",
+          "statement": "INV-BDK-GRAPH-003: LocalSqliteCorpusGraph and AwsDynamoS3CorpusGraph multiplex onto existing ContainedPath SQLite/CAS and single-table DynamoDB/S3 primitives with identical lexicographically ordered query tuples and zero DynamoDB Scan calls.",
+          "verification_symbol": "bedrock.aws.graph_store.AwsDynamoS3CorpusGraph"
+        },
+        {
+          "invariant_id": "INV-019",
+          "statement": "INV-BDK-GRAPH-004: Deductive Z3 kernel clamp_graph_query_limit bounds graph query limits into [1, 500] and LanceHybridIndex indexes GraphVertexRecord canonical labels and embeddings for hybrid BM25 and vector candidate blocking.",
+          "verification_symbol": "bedrock.domain.graph.clamp_graph_query_limit"
+        }
+      ],
+      "write_scopes": [
+        {
+          "scope_id": "scope_graph_domain",
+          "owned_files": [
+            "src/bedrock/__init__.py",
+            "src/bedrock/domain/__init__.py",
+            "src/bedrock/domain/graph.py",
+            "src/bedrock/domain/ports.py"
+          ],
+          "contract_symbols": [
+            "bedrock.domain.graph.clamp_graph_query_limit",
+            "bedrock.domain.graph.GraphVertexRecord",
+            "bedrock.domain.graph.GraphEdgeRecord",
+            "bedrock.domain.graph.StoredDocumentSubgraph",
+            "bedrock.domain.graph.GraphVertexSearchHit",
+            "bedrock.domain.ports.CorpusGraphPort"
+          ],
+          "depends_on": []
+        },
+        {
+          "scope_id": "scope_graph_adapters",
+          "owned_files": [
+            ".github/workflows/jbc-gate.yml",
+            "pyproject.toml",
+            "src/bedrock/aws/__init__.py",
+            "src/bedrock/aws/graph_store.py",
+            "src/bedrock/index/lance_store.py",
+            "src/bedrock/local/__init__.py",
+            "src/bedrock/local/graph_store.py"
+          ],
+          "contract_symbols": [
+            "bedrock.local.graph_store.LocalSqliteCorpusGraph",
+            "bedrock.aws.graph_store.AwsDynamoS3CorpusGraph",
+            "bedrock.index.lance_store.LanceHybridIndex"
+          ],
+          "depends_on": [
+            "scope_graph_domain"
+          ]
+        },
+        {
+          "scope_id": "scope_graph_tests",
+          "owned_files": [
+            "tests/test_bounds.py",
+            "tests/test_corpus_graph.py",
+            "tests/test_gateway_cli.py",
+            "tests/test_hybrid_index.py"
+          ],
+          "contract_symbols": [
+            "test_clamp_graph_query_limit_idempotent_and_bounded",
+            "test_local_and_aws_corpus_graph_parity_and_immutability",
+            "test_corpus_graph_hypothesis_differential_parity",
+            "test_hybrid_index_graph_vertex_blocking"
+          ],
+          "depends_on": [
+            "scope_graph_adapters",
+            "scope_graph_domain"
+          ]
+        }
+      ],
+      "required_dependencies": [],
+      "consultation_targets": [],
+      "out_of_scope": [
+        "Upward imports from alloy, augur, conduit, or meridian.",
+        "Additional CloudFormation tables, DynamoDB GSIs, or DynamoDB Scan operations."
+      ],
+      "open_ambiguities": []
     }
   ],
   "mandate_dependencies": [],
@@ -591,7 +684,35 @@
       ],
       "escalated_triggers": [],
       "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
+    },
+    {
+      "mandate_id": "MND-BEDROCK-12-CORPUS-GRAPH",
+      "disposition": "in_package",
+      "existing_prod_modules": 18,
+      "projected_package_modules": 21,
+      "max_package_modules": 100,
+      "exceeds_package_ceiling": false,
+      "projected_compartment_modules": 7,
+      "max_compartment_modules": 35,
+      "exceeds_compartment_ceiling": false,
+      "inbound_core_importers": 9,
+      "is_zero_fan_in_satellite": false,
+      "public_api_sufficient": false,
+      "net_new_runtime_deps": [],
+      "baseline_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal"
+      ],
+      "mandate_triggers": [
+        "constrained_domain",
+        "external_boundary",
+        "universal",
+        "verification_suite"
+      ],
+      "escalated_triggers": [],
+      "rationale": "Mandate fits within JBC-COG-006 floorplate ceilings without uncontained satellite shear."
     }
   ],
-  "charter_seal": "sha256:d963134df85a330a40937bb90ba97acc88ff61d763803350afd251511653b081"
+  "charter_seal": "sha256:f41e4c9e1208c879b2b99fbde976923a7da401223f55b641bb2fac936c421243"
 }
