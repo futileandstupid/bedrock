@@ -311,13 +311,13 @@ def test_bedrock_cli_atomic_seal_writes(tmp_path: Path, monkeypatch: pytest.Monk
 def test_bedrock_cli_main_entrypoint_and_system_exit_guard(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """INV-015: pyproject exposes bedrock=bedrock.gateway.cli:main@0.1.1 and guards SystemExit."""
+    """INV-015: pyproject exposes bedrock=bedrock.gateway.cli:main@0.2.0 and guards SystemExit."""
     repo_root = Path(__file__).resolve().parents[1]
     pyproject_cp = ContainedPath.from_parts(repo_root, "pyproject.toml")
     pyproject_doc = tomllib.loads(read_bounded_text(pyproject_cp))
     project_tbl = pyproject_doc["project"]
     assert isinstance(project_tbl, Mapping)
-    assert project_tbl["version"] == "0.1.1"
+    assert project_tbl["version"] == "0.2.0"
     scripts_tbl = project_tbl["scripts"]
     assert isinstance(scripts_tbl, Mapping)
     assert scripts_tbl["bedrock"] == "bedrock.gateway.cli:main"

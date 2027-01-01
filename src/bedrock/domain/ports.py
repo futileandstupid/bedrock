@@ -1,4 +1,4 @@
-"""Hexagonal port protocols for ``bedrock`` lake, operational state, and hybrid index."""
+"""Hexagonal port protocols for ``bedrock`` lake, operational state, index, and corpus graph."""
 
 from collections.abc import Sequence
 from typing import Annotated, Protocol, runtime_checkable
@@ -6,7 +6,19 @@ from typing import Annotated, Protocol, runtime_checkable
 from jezz.guards import BoundedText, FiniteFloat, IdentifierStr, NonNegativeInt, ShortText
 from pydantic import Field
 
-from bedrock.domain.bounds import BoundedCasVersion, BoundedSpillPreviewBytes
+from bedrock.domain.bounds import (
+    BoundedCasVersion,
+    BoundedSpillPreviewBytes,
+    PositiveCasVersion,
+)
+from bedrock.domain.graph import (
+    BoundedGraphQueryLimit,
+    GraphEdgeRecord,
+    GraphTraversalDirection,
+    GraphVertexRecord,
+    OptionalShortText,
+    StoredDocumentSubgraph,
+)
 from bedrock.domain.schemas import (
     ArtifactWriteReceipt,
     BoundedInlineStateBytes,
@@ -109,4 +121,84 @@ class HybridIndexPort(Protocol):
         lexical_weight: FiniteFloat = 0.5,
     ) -> tuple[HybridSearchHit, ...]:
         """Execute hybrid BM25 + vector search ordered descending by ``fused_score``."""
+        ...
+
+
+@runtime_checkable
+class CorpusGraphPort(Protocol):
+    """Two-stratum indexed property-graph port (Local SQLite/CAS or AWS DynamoDB/S3)."""
+
+    def put_document_subgraph(
+        self,
+        subgraph: StoredDocumentSubgraph,
+    ) -> ArtifactWriteReceipt:
+        """Seal and index an immutable per-document subgraph (G_d) idempotently."""
+        ...
+
+    def get_document_subgraph(
+        self,
+        graph_namespace: IdentifierStr,
+        doc_sha256: Sha256HexStr,
+    ) -> StoredDocumentSubgraph | None:
+        """Retrieve a sealed ``StoredDocumentSubgraph`` for ``(graph_namespace, doc_sha256)``."""
+        ...
+
+    def get_vertex(
+        self,
+        graph_namespace: IdentifierStr,
+        node_id: IdentifierStr,
+    ) -> GraphVertexRecord | None:
+        """Fetch vertex ``node_id`` in ``graph_namespace`` or ``None`` if absent."""
+        ...
+
+    def query_vertices_by_kind(
+        self,
+        graph_namespace: IdentifierStr,
+        node_kind: IdentifierStr,
+        *,
+        node_subtype: OptionalShortText = "",
+        limit: BoundedGraphQueryLimit = 100,
+    ) -> tuple[GraphVertexRecord, ...]:
+        """Query vertices matching ``node_kind`` (and optional ``node_subtype``) sorted by ID."""
+        ...
+
+    def query_vertices_by_external_key(
+        self,
+        graph_namespace: IdentifierStr,
+        external_key: ShortText,
+        *,
+        limit: BoundedGraphQueryLimit = 100,
+    ) -> tuple[GraphVertexRecord, ...]:
+        """Query vertices matching canonical ``external_key`` sorted ascending by ``node_id``."""
+        ...
+
+    def query_edges(
+        self,
+        graph_namespace: IdentifierStr,
+        node_id: IdentifierStr,
+        *,
+        direction: GraphTraversalDirection = GraphTraversalDirection.OUTBOUND,
+        edge_kind: OptionalShortText = "",
+        limit: BoundedGraphQueryLimit = 100,
+    ) -> tuple[GraphEdgeRecord, ...]:
+        """Query directed edges incident to ``node_id`` sorted ascending by ``edge_id``."""
+        ...
+
+    def get_overlay_version(
+        self,
+        graph_namespace: IdentifierStr,
+    ) -> BoundedCasVersion:
+        """Return active optimistic-CAS overlay version for ``graph_namespace`` (0 if empty)."""
+        ...
+
+    def upsert_overlay_batch_cas(
+        self,
+        graph_namespace: IdentifierStr,
+        vertices: Sequence[GraphVertexRecord],
+        edges: Sequence[GraphEdgeRecord],
+        *,
+        expected_version: BoundedCasVersion,
+        updated_at_epoch_ms: NonNegativeInt,
+    ) -> PositiveCasVersion:
+        """Conditionally upsert corpus-overlay (G_Sigma) records without mutating G_d."""
         ...

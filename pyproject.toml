@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bedrock"
-version = "0.1.1"
+version = "0.2.0"
 description = "Domain-agnostic content-addressed artifact lake, CAS operational state, and hybrid retrieval index substrate governed by JBC Edition 1.3."
 readme = "README.md"
 license = "Apache-2.0"

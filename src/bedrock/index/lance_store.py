@@ -1,5 +1,6 @@
 """LanceDB local NVMe and ``s3://`` hybrid BM25 + vector retrieval adapter (INV-008, INV-014)."""
 
+import json
 import math
 import re
 from collections import Counter
@@ -19,20 +20,26 @@ from jezz.guards import (
     ShortText,
     jezz_callable,
 )
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from bedrock.domain import (
     ArtifactLakePort,
     BoundedBlobBytes,
     BoundedSearchTopK,
     EmbeddingVectorTuple,
+    GraphVertexRecord,
+    GraphVertexSearchHit,
     HybridSearchHit,
     IndexedPassage,
+    OptionalShortText,
     ProvenanceSpan,
     is_valid_byte_span,
 )
 
 _MAX_INDEX_SCAN_ROWS: Final[int] = 50_000
+_EMBEDDING_JSON_ADAPTER: Final[TypeAdapter[EmbeddingVectorTuple]] = TypeAdapter(
+    EmbeddingVectorTuple
+)
 _BM25_K1: Final[float] = 1.5
 _BM25_B: Final[float] = 0.75
 _TOKEN_RE: Final[re.Pattern[str]] = re.compile(r"[a-z0-9_]+")
@@ -133,6 +140,33 @@ def _verify_provenance_against_lake(
         raise ValueError(msg)
 
 
+def _verify_vertex_provenance_if_present(
+    vertex: GraphVertexRecord,
+    lake: ArtifactLakePort | None,
+) -> None:
+    if lake is None:
+        return
+    for span in vertex.provenance_spans:
+        ref = lake.head_blob(span.artifact_sha256)
+        if ref is not None and not is_valid_byte_span(
+            span.start_byte, span.end_byte, ref.size_bytes
+        ):
+            msg = (
+                f"Vertex '{vertex.node_id}' ProvenanceSpan [{span.start_byte}, {span.end_byte}) "
+                f"exceeds artifact byte span ceiling ({ref.size_bytes} bytes)."
+            )
+            raise ValueError(msg)
+
+
+def _extract_row_embedding(row: Mapping[str, object]) -> tuple[float, ...]:
+    raw_dim = row.get("embedding_dim", 0)
+    dim = int(raw_dim) if isinstance(raw_dim, int | float | str) else 0
+    raw_vec = row.get("embedding")
+    if dim > 0 and isinstance(raw_vec, Sequence) and not isinstance(raw_vec, str | bytes):
+        return tuple(float(v) for v in raw_vec[:dim] if isinstance(v, int | float))
+    return ()
+
+
 def _passage_to_lance_row(passage: IndexedPassage) -> dict[str, object]:
     vec = [float(x) for x in passage.embedding] if passage.embedding else [0.0]
     return {
@@ -150,14 +184,7 @@ def _passage_to_lance_row(passage: IndexedPassage) -> dict[str, object]:
 
 
 def _lance_row_to_passage(row: Mapping[str, object]) -> IndexedPassage:
-    raw_dim = row.get("embedding_dim", 0)
-    dim = int(raw_dim) if isinstance(raw_dim, int | float | str) else 0
-    raw_vec = row.get("embedding")
-    embedding = (
-        tuple(float(v) for v in raw_vec[:dim] if isinstance(v, int | float))
-        if dim > 0 and isinstance(raw_vec, Sequence) and not isinstance(raw_vec, str | bytes)
-        else ()
-    )
+    embedding = _extract_row_embedding(row)
     start_b = row.get("start_byte", 0)
     end_b = row.get("end_byte", 0)
     span = ProvenanceSpan(
@@ -175,25 +202,53 @@ def _lance_row_to_passage(row: Mapping[str, object]) -> IndexedPassage:
     )
 
 
+def _vertex_to_lance_row(
+    vertex: GraphVertexRecord,
+    embedding: EmbeddingVectorTuple,
+) -> dict[str, object]:
+    emb_json = json.dumps([float(x) for x in embedding], separators=(",", ":"))
+    search_text = " ".join((vertex.canonical_label, vertex.node_subtype, *vertex.external_keys))
+    return {
+        "row_key": f"{vertex.graph_namespace}::{vertex.node_id}",
+        "node_id": vertex.node_id,
+        "graph_namespace": vertex.graph_namespace,
+        "node_kind": vertex.node_kind,
+        "node_subtype": vertex.node_subtype,
+        "canonical_label": vertex.canonical_label,
+        "search_text": search_text.strip(),
+        "vertex_json": vertex.model_dump_json(),
+        "embedding_json": emb_json,
+    }
+
+
+def _lance_row_to_vertex_entry(
+    row: Mapping[str, object],
+) -> tuple[GraphVertexRecord, str, tuple[float, ...]]:
+    vertex = GraphVertexRecord.model_validate_json(str(row["vertex_json"]))
+    search_text = str(row.get("search_text", vertex.canonical_label))
+    emb = _EMBEDDING_JSON_ADAPTER.validate_json(str(row.get("embedding_json", "[]")))
+    return vertex, search_text, emb
+
+
 def _tokenize_terms(text: str) -> list[str]:
     return _TOKEN_RE.findall(text.lower())
 
 
-def _compute_bm25_scores(
-    passages: Sequence[IndexedPassage],
+def _compute_bm25_text_scores(
+    texts: Sequence[str],
     query_text: str,
 ) -> list[float]:
     query_terms = _tokenize_terms(query_text)
-    if not passages or not query_terms:
-        return [0.0 for _ in passages]
-    doc_tokens = [_tokenize_terms(p.text) for p in passages]
+    if not texts or not query_terms:
+        return [0.0 for _ in texts]
+    doc_tokens = [_tokenize_terms(txt) for txt in texts]
     n_docs = len(doc_tokens)
     avg_dl = max(sum(len(toks) for toks in doc_tokens) / max(n_docs, 1), 1.0)
-    term_Postings = [Counter(toks) for toks in doc_tokens]
+    term_postings = [Counter(toks) for toks in doc_tokens]
     unique_q = tuple(dict.fromkeys(query_terms))
-    df_by_term = {t: sum(1 for tf_map in term_Postings if tf_map[t] > 0) for t in unique_q}
+    df_by_term = {t: sum(1 for tf_map in term_postings if tf_map[t] > 0) for t in unique_q}
     raw_scores: list[float] = []
-    for toks, tf_map in zip(doc_tokens, term_Postings, strict=True):
+    for toks, tf_map in zip(doc_tokens, term_postings, strict=True):
         dl = len(toks)
         score = 0.0
         for term in unique_q:
@@ -232,7 +287,7 @@ def _rank_hybrid_candidates(
     lexical_weight: float,
     top_k: int,
 ) -> tuple[HybridSearchHit, ...]:
-    bm25_scores = _compute_bm25_scores(passages, query_text)
+    bm25_scores = _compute_bm25_text_scores([p.text for p in passages], query_text)
     clamped_w = min(max(lexical_weight, 0.0), 1.0)
     has_vec_query = len(query_embedding) > 0
     hits: list[HybridSearchHit] = []
@@ -248,6 +303,32 @@ def _rank_hybrid_candidates(
             )
         )
     hits.sort(key=lambda h: (-h.fused_score, h.passage.passage_id))
+    return tuple(hits[:top_k])
+
+
+def _rank_vertex_candidates(
+    entries: Sequence[tuple[GraphVertexRecord, str, tuple[float, ...]]],
+    query_text: str,
+    query_embedding: Sequence[float],
+    lexical_weight: float,
+    top_k: int,
+) -> tuple[GraphVertexSearchHit, ...]:
+    bm25_scores = _compute_bm25_text_scores([txt for _, txt, _ in entries], query_text)
+    clamped_w = min(max(lexical_weight, 0.0), 1.0)
+    has_vec_query = len(query_embedding) > 0
+    hits: list[GraphVertexSearchHit] = []
+    for (vertex, _, emb), lex in zip(entries, bm25_scores, strict=True):
+        vec = _cosine_similarity_unit(query_embedding, emb) if has_vec_query else 0.0
+        fused = (clamped_w * lex) + ((1.0 - clamped_w) * vec) if has_vec_query else lex
+        hits.append(
+            GraphVertexSearchHit(
+                vertex=vertex,
+                lexical_score=lex,
+                vector_score=vec,
+                fused_score=fused,
+            )
+        )
+    hits.sort(key=lambda h: (-h.fused_score, h.vertex.node_id))
     return tuple(hits[:top_k])
 
 
@@ -352,11 +433,27 @@ class LanceHybridIndex:
             aws_region=aws_region,
         )
 
-    def _open_existing_table(self) -> _LanceTableProto | None:
+    def _open_named_table(self, name: str) -> _LanceTableProto | None:
         try:
-            return self._db.open_table(self._cfg.table_name)
+            return self._db.open_table(name)
         except ValueError, FileNotFoundError:
             return None
+
+    def _upsert_lance_rows(
+        self,
+        table_name: str,
+        rows: Sequence[Mapping[str, object]],
+    ) -> None:
+        existing = self._open_named_table(table_name)
+        if existing is None:
+            self._db.create_table(table_name, data=rows)
+            return
+        (
+            existing.merge_insert("row_key")
+            .when_matched_update_all()
+            .when_not_matched_insert_all()
+            .execute(rows)
+        )
 
     @jezz_callable
     def upsert_passages(
@@ -371,17 +468,7 @@ class LanceHybridIndex:
             _verify_provenance_against_lake(passage.provenance, self._cfg.artifact_lake)
             row = _passage_to_lance_row(passage)
             deduped_by_key[str(row["row_key"])] = row
-        rows = list(deduped_by_key.values())
-        existing = self._open_existing_table()
-        if existing is None:
-            self._db.create_table(self._cfg.table_name, data=rows)
-            return len(passages)
-        (
-            existing.merge_insert("row_key")
-            .when_matched_update_all()
-            .when_not_matched_insert_all()
-            .execute(rows)
-        )
+        self._upsert_lance_rows(self._cfg.table_name, list(deduped_by_key.values()))
         return len(passages)
 
     @jezz_callable
@@ -395,7 +482,7 @@ class LanceHybridIndex:
         lexical_weight: FiniteFloat = 0.5,
     ) -> tuple[HybridSearchHit, ...]:
         """Execute BM25 + vector similarity retrieval ordered descending by ``fused_score``."""
-        table = self._open_existing_table()
+        table = self._open_named_table(self._cfg.table_name)
         if table is None:
             return ()
         raw_rows = table.search().limit(_MAX_INDEX_SCAN_ROWS).to_list()
@@ -410,6 +497,63 @@ class LanceHybridIndex:
             return ()
         return _rank_hybrid_candidates(
             candidates,
+            query_text,
+            query_embedding,
+            lexical_weight,
+            top_k,
+        )
+
+    @jezz_callable
+    def upsert_graph_vertices(
+        self,
+        vertices: Annotated[Sequence[GraphVertexRecord], Field(max_length=1000)],
+        *,
+        embeddings: (
+            Annotated[Mapping[IdentifierStr, EmbeddingVectorTuple], Field(max_length=1000)] | None
+        ) = None,
+    ) -> NonNegativeInt:
+        """Upsert ``GraphVertexRecord`` candidates into LanceDB for hybrid vertex blocking."""
+        if not vertices:
+            return 0
+        deduped_by_key: dict[str, dict[str, object]] = {}
+        for vertex in vertices:
+            _verify_vertex_provenance_if_present(vertex, self._cfg.artifact_lake)
+            vec = embeddings.get(vertex.node_id, ()) if embeddings is not None else ()
+            row = _vertex_to_lance_row(vertex, vec)
+            deduped_by_key[str(row["row_key"])] = row
+        vtx_table = f"{self._cfg.table_name}_graph_vertices"
+        self._upsert_lance_rows(vtx_table, list(deduped_by_key.values()))
+        return len(vertices)
+
+    @jezz_callable
+    def search_graph_vertices(
+        self,
+        graph_namespace: IdentifierStr,
+        query_text: ShortText,
+        *,
+        node_kind: OptionalShortText = "",
+        query_embedding: EmbeddingVectorTuple = (),
+        top_k: BoundedSearchTopK = 10,
+        lexical_weight: FiniteFloat = 0.5,
+    ) -> tuple[GraphVertexSearchHit, ...]:
+        """Execute hybrid BM25 + vector vertex candidate blocking ordered by ``fused_score``."""
+        table = self._open_named_table(f"{self._cfg.table_name}_graph_vertices")
+        if table is None:
+            return ()
+        raw_rows = table.search().limit(_MAX_INDEX_SCAN_ROWS).to_list()
+        entries: list[tuple[GraphVertexRecord, str, tuple[float, ...]]] = []
+        for row in raw_rows:
+            if str(row.get("graph_namespace", "")) != graph_namespace:
+                continue
+            if node_kind and str(row.get("node_kind", "")) != node_kind:
+                continue
+            entry = _lance_row_to_vertex_entry(row)
+            _verify_vertex_provenance_if_present(entry[0], self._cfg.artifact_lake)
+            entries.append(entry)
+        if not entries:
+            return ()
+        return _rank_vertex_candidates(
+            entries,
             query_text,
             query_embedding,
             lexical_weight,

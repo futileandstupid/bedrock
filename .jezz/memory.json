@@ -141,6 +141,32 @@
         "bedrock.gateway.cli.run_bedrock_cli",
         "test_bedrock_cli_main_entrypoint_and_system_exit_guard"
       ]
+    },
+    {
+      "mandate_id": "MND-BEDROCK-12-CORPUS-GRAPH",
+      "title": "Slice 7 — Domain-Agnostic Indexed Property-Graph Substrate, Dual Adapters, and Vertex Blocking",
+      "artifact_digest": "eaf57fca80c3552e4d801bd83ec5fdea6532decfd40211cb83a5be8edd8d2a3f",
+      "invariants": [
+        "INV-016 (bedrock.domain.ports.CorpusGraphPort): INV-BDK-GRAPH-001: Closed frozen domain schemas GraphVertexRecord, GraphEdgeRecord, StoredDocumentSubgraph, and GraphVertexSearchHit plus runtime-checkable CorpusGraphPort define a rank-1 property-graph substrate with zero upward epistemic or LLM imports.",
+        "INV-017 (bedrock.domain.graph.StoredDocumentSubgraph): INV-BDK-GRAPH-002: StoredDocumentSubgraph enforces unique vertex and edge IDs, non-empty artifact-matched ProvenanceSpan ranges, intra-document endpoint closure, immutable per-document sealing, and optimistic-CAS overlay transitions rejecting G_d overwrites.",
+        "INV-018 (bedrock.aws.graph_store.AwsDynamoS3CorpusGraph): INV-BDK-GRAPH-003: LocalSqliteCorpusGraph and AwsDynamoS3CorpusGraph multiplex onto existing ContainedPath SQLite/CAS and single-table DynamoDB/S3 primitives with identical lexicographically ordered query tuples and zero DynamoDB Scan calls.",
+        "INV-019 (bedrock.domain.graph.clamp_graph_query_limit): INV-BDK-GRAPH-004: Deductive Z3 kernel clamp_graph_query_limit bounds graph query limits into [1, 500] and LanceHybridIndex indexes GraphVertexRecord canonical labels and embeddings for hybrid BM25 and vector candidate blocking."
+      ],
+      "contract_symbols": [
+        "bedrock.domain.graph.clamp_graph_query_limit",
+        "bedrock.domain.graph.GraphVertexRecord",
+        "bedrock.domain.graph.GraphEdgeRecord",
+        "bedrock.domain.graph.StoredDocumentSubgraph",
+        "bedrock.domain.graph.GraphVertexSearchHit",
+        "bedrock.domain.ports.CorpusGraphPort",
+        "bedrock.local.graph_store.LocalSqliteCorpusGraph",
+        "bedrock.aws.graph_store.AwsDynamoS3CorpusGraph",
+        "bedrock.index.lance_store.LanceHybridIndex",
+        "test_clamp_graph_query_limit_idempotent_and_bounded",
+        "test_local_and_aws_corpus_graph_parity_and_immutability",
+        "test_corpus_graph_hypothesis_differential_parity",
+        "test_hybrid_index_graph_vertex_blocking"
+      ]
     }
   ],
   "architectural_notes": [],

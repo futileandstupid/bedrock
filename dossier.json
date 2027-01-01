@@ -2,7 +2,7 @@
   "mandate": {
     "mandate_id": "MND-BEDROCK-OCCUPANCY",
     "title": "Bedrock Persistence, Artifact Lake, and Hybrid Index Substrate",
-    "objective": "Domain-agnostic rank-1 persistence substrate implementing content-addressed S3 and local CAS artifact lakes, DynamoDB and SQLite optimistic-CAS operational state stores, LanceDB hybrid BM25 and vector retrieval indexes, and a declarative dry-run/apply AWS resource reconciler.",
+    "objective": "Domain-agnostic rank-1 persistence substrate implementing content-addressed S3 and local CAS artifact lakes, DynamoDB and SQLite optimistic-CAS operational state stores, indexed two-stratum property graphs, LanceDB hybrid BM25 and vector retrieval indexes, and a declarative dry-run/apply AWS resource reconciler.",
     "invariants": [
       {
         "invariant_id": "INV-001",
@@ -63,19 +63,43 @@
         "invariant_id": "INV-012",
         "statement": "S3ArtifactLake.get_blob rejects declared ContentLength exceeding 67108864 bytes prior to reading, loops bounded chunk reads up to 67108865 bytes, and raises OSError on truncated streams before SHA-256 verification.",
         "verification_symbol": "bedrock.aws.s3_lake.S3ArtifactLake"
+      },
+      {
+        "invariant_id": "INV-016",
+        "statement": "INV-BDK-GRAPH-001: Closed frozen domain schemas GraphVertexRecord, GraphEdgeRecord, StoredDocumentSubgraph, and GraphVertexSearchHit plus runtime-checkable CorpusGraphPort define a rank-1 property-graph substrate with zero upward epistemic or LLM imports.",
+        "verification_symbol": "bedrock.domain.ports.CorpusGraphPort"
+      },
+      {
+        "invariant_id": "INV-017",
+        "statement": "INV-BDK-GRAPH-002: StoredDocumentSubgraph enforces unique vertex and edge IDs, non-empty artifact-matched ProvenanceSpan ranges, intra-document endpoint closure, immutable per-document sealing, and optimistic-CAS overlay transitions rejecting G_d overwrites.",
+        "verification_symbol": "bedrock.domain.graph.StoredDocumentSubgraph"
+      },
+      {
+        "invariant_id": "INV-018",
+        "statement": "INV-BDK-GRAPH-003: LocalSqliteCorpusGraph and AwsDynamoS3CorpusGraph multiplex onto existing ContainedPath SQLite/CAS and single-table DynamoDB/S3 primitives with identical lexicographically ordered query tuples and zero DynamoDB Scan calls.",
+        "verification_symbol": "bedrock.aws.graph_store.AwsDynamoS3CorpusGraph"
+      },
+      {
+        "invariant_id": "INV-019",
+        "statement": "INV-BDK-GRAPH-004: Deductive Z3 kernel clamp_graph_query_limit bounds graph query limits into [1, 500] and LanceHybridIndex indexes GraphVertexRecord canonical labels and embeddings for hybrid BM25 and vector candidate blocking.",
+        "verification_symbol": "bedrock.domain.graph.clamp_graph_query_limit"
       }
     ],
     "write_scopes": [
       {
         "scope_id": "scope_bedrock_impl",
         "owned_files": [
+          ".github/workflows/jbc-gate.yml",
+          "pyproject.toml",
           "src/bedrock/__init__.py",
           "src/bedrock/aws/__init__.py",
           "src/bedrock/aws/dynamo_state.py",
+          "src/bedrock/aws/graph_store.py",
           "src/bedrock/aws/reconciler.py",
           "src/bedrock/aws/s3_lake.py",
           "src/bedrock/domain/__init__.py",
           "src/bedrock/domain/bounds.py",
+          "src/bedrock/domain/graph.py",
           "src/bedrock/domain/manifest.py",
           "src/bedrock/domain/ports.py",
           "src/bedrock/domain/schemas.py",
@@ -86,6 +110,7 @@
           "src/bedrock/index/lance_store.py",
           "src/bedrock/local/__init__.py",
           "src/bedrock/local/cas_lake.py",
+          "src/bedrock/local/graph_store.py",
           "src/bedrock/local/sqlite_state.py"
         ],
         "contract_symbols": [
@@ -108,7 +133,15 @@
           "bedrock.aws.reconciler.execute_aws_reconciliation",
           "bedrock.index.lance_store.LanceHybridIndex",
           "bedrock.gateway.cli.run_bedrock_cli",
-          "bedrock.aws.reconciler.BedrockPartialReconcileError"
+          "bedrock.aws.reconciler.BedrockPartialReconcileError",
+          "bedrock.domain.graph.clamp_graph_query_limit",
+          "bedrock.domain.graph.GraphVertexRecord",
+          "bedrock.domain.graph.GraphEdgeRecord",
+          "bedrock.domain.graph.StoredDocumentSubgraph",
+          "bedrock.domain.graph.GraphVertexSearchHit",
+          "bedrock.domain.ports.CorpusGraphPort",
+          "bedrock.local.graph_store.LocalSqliteCorpusGraph",
+          "bedrock.aws.graph_store.AwsDynamoS3CorpusGraph"
         ],
         "depends_on": []
       },
@@ -117,6 +150,7 @@
         "owned_files": [
           "tests/test_aws_adapters.py",
           "tests/test_bounds.py",
+          "tests/test_corpus_graph.py",
           "tests/test_domain_contracts.py",
           "tests/test_gateway_cli.py",
           "tests/test_hybrid_index.py",
@@ -135,7 +169,11 @@
           "test_local_cas_atomic_write_and_self_healing_put",
           "test_aws_reconciler_fail_closed_billing_and_partial_error",
           "test_s3_lake_prechecked_content_length_and_chunked_truncation",
-          "test_bedrock_cli_atomic_seal_writes"
+          "test_bedrock_cli_atomic_seal_writes",
+          "test_clamp_graph_query_limit_idempotent_and_bounded",
+          "test_local_and_aws_corpus_graph_parity_and_immutability",
+          "test_corpus_graph_hypothesis_differential_parity",
+          "test_hybrid_index_graph_vertex_blocking"
         ],
         "depends_on": [
           "scope_bedrock_impl"
@@ -327,13 +365,17 @@
     ]
   },
   "mutated_files": [
+    ".github/workflows/jbc-gate.yml",
+    "pyproject.toml",
     "src/bedrock/__init__.py",
     "src/bedrock/aws/__init__.py",
     "src/bedrock/aws/dynamo_state.py",
+    "src/bedrock/aws/graph_store.py",
     "src/bedrock/aws/reconciler.py",
     "src/bedrock/aws/s3_lake.py",
     "src/bedrock/domain/__init__.py",
     "src/bedrock/domain/bounds.py",
+    "src/bedrock/domain/graph.py",
     "src/bedrock/domain/manifest.py",
     "src/bedrock/domain/ports.py",
     "src/bedrock/domain/schemas.py",
@@ -344,9 +386,11 @@
     "src/bedrock/index/lance_store.py",
     "src/bedrock/local/__init__.py",
     "src/bedrock/local/cas_lake.py",
+    "src/bedrock/local/graph_store.py",
     "src/bedrock/local/sqlite_state.py",
     "tests/test_aws_adapters.py",
     "tests/test_bounds.py",
+    "tests/test_corpus_graph.py",
     "tests/test_domain_contracts.py",
     "tests/test_gateway_cli.py",
     "tests/test_hybrid_index.py",
@@ -378,9 +422,9 @@
         "member_id": ".",
         "language": "python",
         "wall_rating": "compartment_wall",
-        "module_count": 4,
+        "module_count": 5,
         "max_modules": 35,
-        "public_symbol_count": 19,
+        "public_symbol_count": 21,
         "breaker_count": 2,
         "topological_rank": 1,
         "redline_status": "existing"
@@ -391,10 +435,10 @@
         "member_id": ".",
         "language": "python",
         "wall_rating": "compartment_wall",
-        "module_count": 6,
+        "module_count": 7,
         "max_modules": 35,
-        "public_symbol_count": 32,
-        "breaker_count": 27,
+        "public_symbol_count": 41,
+        "breaker_count": 34,
         "topological_rank": 2,
         "redline_status": "existing"
       },
@@ -430,9 +474,9 @@
         "member_id": ".",
         "language": "python",
         "wall_rating": "compartment_wall",
-        "module_count": 3,
+        "module_count": 4,
         "max_modules": 35,
-        "public_symbol_count": 2,
+        "public_symbol_count": 3,
         "breaker_count": 0,
         "topological_rank": 0,
         "redline_status": "existing"
@@ -598,6 +642,14 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock::in:BoundedGraphQueryLimit",
+        "room_id": "bedrock",
+        "symbol_name": "BoundedGraphQueryLimit",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock::in:BoundedSdkTimeoutSec",
         "room_id": "bedrock",
         "symbol_name": "BoundedSdkTimeoutSec",
@@ -622,9 +674,49 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock::in:CorpusGraphPort",
+        "room_id": "bedrock",
+        "symbol_name": "CorpusGraphPort",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock::in:CredentialVaultUriRef",
         "room_id": "bedrock",
         "symbol_name": "CredentialVaultUriRef",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock::in:GraphEdgeRecord",
+        "room_id": "bedrock",
+        "symbol_name": "GraphEdgeRecord",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock::in:GraphTraversalDirection",
+        "room_id": "bedrock",
+        "symbol_name": "GraphTraversalDirection",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock::in:GraphVertexRecord",
+        "room_id": "bedrock",
+        "symbol_name": "GraphVertexRecord",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock::in:GraphVertexSearchHit",
+        "room_id": "bedrock",
+        "symbol_name": "GraphVertexSearchHit",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -654,9 +746,25 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock::in:MAX_GRAPH_QUERY_LIMIT",
+        "room_id": "bedrock",
+        "symbol_name": "MAX_GRAPH_QUERY_LIMIT",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock::in:MAX_INLINE_STATE_BYTES",
         "room_id": "bedrock",
         "symbol_name": "MAX_INLINE_STATE_BYTES",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock::in:MIN_GRAPH_QUERY_LIMIT",
+        "room_id": "bedrock",
+        "symbol_name": "MIN_GRAPH_QUERY_LIMIT",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -673,6 +781,14 @@
         "pin_id": "bedrock::in:OperationalStatePort",
         "room_id": "bedrock",
         "symbol_name": "OperationalStatePort",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock::in:OptionalShortText",
+        "room_id": "bedrock",
+        "symbol_name": "OptionalShortText",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -702,6 +818,14 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock::in:StoredDocumentSubgraph",
+        "room_id": "bedrock",
+        "symbol_name": "StoredDocumentSubgraph",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock::in:ToolOutputSpillReceipt",
         "room_id": "bedrock",
         "symbol_name": "ToolOutputSpillReceipt",
@@ -721,6 +845,14 @@
         "pin_id": "bedrock::in:admits_cas_transition",
         "room_id": "bedrock",
         "symbol_name": "admits_cas_transition",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock::in:clamp_graph_query_limit",
+        "room_id": "bedrock",
+        "symbol_name": "clamp_graph_query_limit",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -806,9 +938,33 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock::in:serialize_canonical_subgraph",
+        "room_id": "bedrock",
+        "symbol_name": "serialize_canonical_subgraph",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock::in:validate_overlay_batch_records",
+        "room_id": "bedrock",
+        "symbol_name": "validate_overlay_batch_records",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock::in:verify_content_sha256",
         "room_id": "bedrock",
         "symbol_name": "verify_content_sha256",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/aws::in:AwsDynamoS3CorpusGraph",
+        "room_id": "bedrock/aws",
+        "symbol_name": "AwsDynamoS3CorpusGraph",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -865,6 +1021,14 @@
         "pin_id": "bedrock/aws::in:DynamoGetItemEnvelope",
         "room_id": "bedrock/aws",
         "symbol_name": "DynamoGetItemEnvelope",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/aws::in:DynamoGraphClientProto",
+        "room_id": "bedrock/aws",
+        "symbol_name": "DynamoGraphClientProto",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1062,6 +1226,14 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock/domain::in:BoundedGraphQueryLimit",
+        "room_id": "bedrock/domain",
+        "symbol_name": "BoundedGraphQueryLimit",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock/domain::in:BoundedInlineStateBytes",
         "room_id": "bedrock/domain",
         "symbol_name": "BoundedInlineStateBytes",
@@ -1110,6 +1282,14 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock/domain::in:CorpusGraphPort",
+        "room_id": "bedrock/domain",
+        "symbol_name": "CorpusGraphPort",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock/domain::in:CredentialVaultUriRef",
         "room_id": "bedrock/domain",
         "symbol_name": "CredentialVaultUriRef",
@@ -1137,6 +1317,38 @@
         "pin_id": "bedrock/domain::in:EmbeddingVectorTuple",
         "room_id": "bedrock/domain",
         "symbol_name": "EmbeddingVectorTuple",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:GraphEdgeRecord",
+        "room_id": "bedrock/domain",
+        "symbol_name": "GraphEdgeRecord",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:GraphTraversalDirection",
+        "room_id": "bedrock/domain",
+        "symbol_name": "GraphTraversalDirection",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:GraphVertexRecord",
+        "room_id": "bedrock/domain",
+        "symbol_name": "GraphVertexRecord",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:GraphVertexSearchHit",
+        "room_id": "bedrock/domain",
+        "symbol_name": "GraphVertexSearchHit",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1182,6 +1394,14 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock/domain::in:MAX_GRAPH_QUERY_LIMIT",
+        "room_id": "bedrock/domain",
+        "symbol_name": "MAX_GRAPH_QUERY_LIMIT",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock/domain::in:MAX_INLINE_STATE_BYTES",
         "room_id": "bedrock/domain",
         "symbol_name": "MAX_INLINE_STATE_BYTES",
@@ -1201,6 +1421,14 @@
         "pin_id": "bedrock/domain::in:MAX_SPILL_PREVIEW_BYTES",
         "room_id": "bedrock/domain",
         "symbol_name": "MAX_SPILL_PREVIEW_BYTES",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:MIN_GRAPH_QUERY_LIMIT",
+        "room_id": "bedrock/domain",
+        "symbol_name": "MIN_GRAPH_QUERY_LIMIT",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1233,6 +1461,14 @@
         "pin_id": "bedrock/domain::in:OperationalStatePort",
         "room_id": "bedrock/domain",
         "symbol_name": "OperationalStatePort",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:OptionalShortText",
+        "room_id": "bedrock/domain",
+        "symbol_name": "OptionalShortText",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1286,6 +1522,14 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock/domain::in:StoredDocumentSubgraph",
+        "room_id": "bedrock/domain",
+        "symbol_name": "StoredDocumentSubgraph",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock/domain::in:ToolOutputSpillReceipt",
         "room_id": "bedrock/domain",
         "symbol_name": "ToolOutputSpillReceipt",
@@ -1313,6 +1557,14 @@
         "pin_id": "bedrock/domain::in:admits_cas_transition",
         "room_id": "bedrock/domain",
         "symbol_name": "admits_cas_transition",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:clamp_graph_query_limit",
+        "room_id": "bedrock/domain",
+        "symbol_name": "clamp_graph_query_limit",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1393,6 +1645,22 @@
         "pin_id": "bedrock/domain::in:plan_bedrock_reconciliation",
         "room_id": "bedrock/domain",
         "symbol_name": "plan_bedrock_reconciliation",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:serialize_canonical_subgraph",
+        "room_id": "bedrock/domain",
+        "symbol_name": "serialize_canonical_subgraph",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
+        "pin_id": "bedrock/domain::in:validate_overlay_batch_records",
+        "room_id": "bedrock/domain",
+        "symbol_name": "validate_overlay_batch_records",
         "direction": "inbound_port",
         "has_circuit_breaker": true,
         "redline_status": "existing"
@@ -1526,6 +1794,14 @@
         "redline_status": "existing"
       },
       {
+        "pin_id": "bedrock/local::in:LocalSqliteCorpusGraph",
+        "room_id": "bedrock/local",
+        "symbol_name": "LocalSqliteCorpusGraph",
+        "direction": "inbound_port",
+        "has_circuit_breaker": true,
+        "redline_status": "existing"
+      },
+      {
         "pin_id": "bedrock/local::in:LocalSqliteStateStore",
         "room_id": "bedrock/local",
         "symbol_name": "LocalSqliteStateStore",
@@ -1638,6 +1914,24 @@
         "guard_kind": "strict_schema"
       },
       {
+        "breaker_id": "bedrock/domain::cb:GraphEdgeRecord",
+        "room_id": "bedrock/domain",
+        "symbol_name": "GraphEdgeRecord",
+        "guard_kind": "strict_schema"
+      },
+      {
+        "breaker_id": "bedrock/domain::cb:GraphVertexRecord",
+        "room_id": "bedrock/domain",
+        "symbol_name": "GraphVertexRecord",
+        "guard_kind": "strict_schema"
+      },
+      {
+        "breaker_id": "bedrock/domain::cb:GraphVertexSearchHit",
+        "room_id": "bedrock/domain",
+        "symbol_name": "GraphVertexSearchHit",
+        "guard_kind": "strict_schema"
+      },
+      {
         "breaker_id": "bedrock/domain::cb:HybridSearchHit",
         "room_id": "bedrock/domain",
         "symbol_name": "HybridSearchHit",
@@ -1674,6 +1968,12 @@
         "guard_kind": "strict_schema"
       },
       {
+        "breaker_id": "bedrock/domain::cb:StoredDocumentSubgraph",
+        "room_id": "bedrock/domain",
+        "symbol_name": "StoredDocumentSubgraph",
+        "guard_kind": "strict_schema"
+      },
+      {
         "breaker_id": "bedrock/domain::cb:ToolOutputSpillReceipt",
         "room_id": "bedrock/domain",
         "symbol_name": "ToolOutputSpillReceipt",
@@ -1689,6 +1989,12 @@
         "breaker_id": "bedrock/domain::cb:admits_cas_transition",
         "room_id": "bedrock/domain",
         "symbol_name": "admits_cas_transition",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "bedrock/domain::cb:clamp_graph_query_limit",
+        "room_id": "bedrock/domain",
+        "symbol_name": "clamp_graph_query_limit",
         "guard_kind": "jezz_callable"
       },
       {
@@ -1752,6 +2058,18 @@
         "guard_kind": "jezz_callable"
       },
       {
+        "breaker_id": "bedrock/domain::cb:serialize_canonical_subgraph",
+        "room_id": "bedrock/domain",
+        "symbol_name": "serialize_canonical_subgraph",
+        "guard_kind": "jezz_callable"
+      },
+      {
+        "breaker_id": "bedrock/domain::cb:validate_overlay_batch_records",
+        "room_id": "bedrock/domain",
+        "symbol_name": "validate_overlay_batch_records",
+        "guard_kind": "jezz_callable"
+      },
+      {
         "breaker_id": "bedrock/domain::cb:verify_content_sha256",
         "room_id": "bedrock/domain",
         "symbol_name": "verify_content_sha256",
@@ -1809,15 +2127,20 @@
           "ObservedAwsFootprint",
           "ToolOutputSpillReceipt",
           "VersionedStateRecord",
+          "admits_cas_transition",
+          "clamp_graph_query_limit",
           "clamp_spill_preview_bytes",
           "clamp_timeout_sec",
           "compute_sha256_hex",
           "fits_inline_state_budget",
+          "is_valid_byte_span",
           "next_cas_version",
           "plan_bedrock_reconciliation",
+          "serialize_canonical_subgraph",
+          "validate_overlay_batch_records",
           "verify_content_sha256"
         ],
-        "call_count": 18,
+        "call_count": 30,
         "has_breaker_guard": true,
         "redline_status": "existing"
       },
@@ -1850,12 +2173,13 @@
         "source_room": "bedrock/index",
         "target_room": "bedrock/domain",
         "port_symbols": [
+          "GraphVertexSearchHit",
           "HybridSearchHit",
           "IndexedPassage",
           "ProvenanceSpan",
           "is_valid_byte_span"
         ],
-        "call_count": 5,
+        "call_count": 7,
         "has_breaker_guard": true,
         "redline_status": "existing"
       },
@@ -1870,14 +2194,18 @@
           "ToolOutputSpillReceipt",
           "VersionedStateRecord",
           "admits_cas_transition",
+          "clamp_graph_query_limit",
           "clamp_spill_preview_bytes",
           "clamp_timeout_sec",
           "compute_sha256_hex",
           "fits_inline_state_budget",
+          "is_valid_byte_span",
           "next_cas_version",
+          "serialize_canonical_subgraph",
+          "validate_overlay_batch_records",
           "verify_content_sha256"
         ],
-        "call_count": 18,
+        "call_count": 30,
         "has_breaker_guard": true,
         "redline_status": "existing"
       }
@@ -1991,7 +2319,7 @@
     ],
     "invariant_pins": [],
     "redlines": [],
-    "netlist_digest": "sha256:5636503587a8373efd7ba5481a289c5fffb46a1ea48638fa50ae30e23068ea6d"
+    "netlist_digest": "sha256:7349d1443639bd5ad0f31cd9ddb620b9659cb5714b99f07eb33bf5ca2ff409ed"
   },
   "inspection_report": {
     "permit_id": "PERMIT-BEDROCK-OCCUPANCY",
@@ -2042,224 +2370,224 @@
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via module_graph: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via module_graph: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-COG-006",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via module_graph: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via module_graph: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-DBC-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-FLT-006",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-OBS-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-OBS-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-OBS-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-SEC-006",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-001",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via ast_static: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via ast_static: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-002",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via token_lexical: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via token_lexical: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-003",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via module_graph: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via module_graph: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-004",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via token_lexical: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via token_lexical: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-005",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via gate_attestation: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via gate_attestation: 0 violation(s), 0 waived."
       },
       {
         "code_id": "JBC-VRF-006",
         "passed": true,
         "violation_count": 0,
         "waived_count": 0,
-        "evidence_summary": "Inspected 24 unit(s) via gate_attestation: 0 violation(s), 0 waived."
+        "evidence_summary": "Inspected 28 unit(s) via gate_attestation: 0 violation(s), 0 waived."
       }
     ],
     "findings": []
@@ -2302,10 +2630,10 @@
       "JBC-VRF-006"
     ],
     "exercised_variance_ids": [],
-    "artifact_digest": "9c863992dece211de1b441e3c1372e925287579180e9c6d3fcc84c4d2ac033ff",
-    "blueprint_netlist_digest": "sha256:5636503587a8373efd7ba5481a289c5fffb46a1ea48638fa50ae30e23068ea6d",
-    "smt_proof_digest": "sha256:8b4b6cb89e9dd43ab2bd2f380593f1909fd707081a847e9349f010399c2781b7",
-    "proved_deductive_count": 7,
-    "inspector_seal": "sha256:ec2b3e90666d71358270fb61296f440d8ae084f391fc73af2ad32c5ced168829"
+    "artifact_digest": "fbefae9faab5432b71bf231a7f192c130e30c35ce2062ac9816a673634c4af2b",
+    "blueprint_netlist_digest": "sha256:7349d1443639bd5ad0f31cd9ddb620b9659cb5714b99f07eb33bf5ca2ff409ed",
+    "smt_proof_digest": "sha256:67ca8537669a001cbae97fc3c130015e992272b0b89b23f9cb2399d80260fa0f",
+    "proved_deductive_count": 8,
+    "inspector_seal": "sha256:afa9b35a2417826cecb0350c959b9fe0211c7513153dacab09a900ea90c3d635"
   }
 }

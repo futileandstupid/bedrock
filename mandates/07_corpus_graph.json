@@ -1,0 +1,93 @@
+{
+  "mandate_id": "MND-BEDROCK-12-CORPUS-GRAPH",
+  "title": "Slice 7 — Domain-Agnostic Indexed Property-Graph Substrate, Dual Adapters, and Vertex Blocking",
+  "objective": "Add Option B domain-agnostic indexed property-graph schemas, deductive Z3 query limit kernel, CorpusGraphPort, LocalSqliteCorpusGraph, single-table AwsDynamoS3CorpusGraph, and LanceHybridIndex vertex blocking for bedrock v0.2.0.",
+  "invariants": [
+    {
+      "invariant_id": "INV-016",
+      "statement": "INV-BDK-GRAPH-001: Closed frozen domain schemas GraphVertexRecord, GraphEdgeRecord, StoredDocumentSubgraph, and GraphVertexSearchHit plus runtime-checkable CorpusGraphPort define a rank-1 property-graph substrate with zero upward epistemic or LLM imports.",
+      "verification_symbol": "bedrock.domain.ports.CorpusGraphPort"
+    },
+    {
+      "invariant_id": "INV-017",
+      "statement": "INV-BDK-GRAPH-002: StoredDocumentSubgraph enforces unique vertex and edge IDs, non-empty artifact-matched ProvenanceSpan ranges, intra-document endpoint closure, immutable per-document sealing, and optimistic-CAS overlay transitions rejecting G_d overwrites.",
+      "verification_symbol": "bedrock.domain.graph.StoredDocumentSubgraph"
+    },
+    {
+      "invariant_id": "INV-018",
+      "statement": "INV-BDK-GRAPH-003: LocalSqliteCorpusGraph and AwsDynamoS3CorpusGraph multiplex onto existing ContainedPath SQLite/CAS and single-table DynamoDB/S3 primitives with identical lexicographically ordered query tuples and zero DynamoDB Scan calls.",
+      "verification_symbol": "bedrock.aws.graph_store.AwsDynamoS3CorpusGraph"
+    },
+    {
+      "invariant_id": "INV-019",
+      "statement": "INV-BDK-GRAPH-004: Deductive Z3 kernel clamp_graph_query_limit bounds graph query limits into [1, 500] and LanceHybridIndex indexes GraphVertexRecord canonical labels and embeddings for hybrid BM25 and vector candidate blocking.",
+      "verification_symbol": "bedrock.domain.graph.clamp_graph_query_limit"
+    }
+  ],
+  "write_scopes": [
+    {
+      "scope_id": "scope_graph_domain",
+      "owned_files": [
+        "src/bedrock/__init__.py",
+        "src/bedrock/domain/__init__.py",
+        "src/bedrock/domain/graph.py",
+        "src/bedrock/domain/ports.py"
+      ],
+      "contract_symbols": [
+        "bedrock.domain.graph.clamp_graph_query_limit",
+        "bedrock.domain.graph.GraphVertexRecord",
+        "bedrock.domain.graph.GraphEdgeRecord",
+        "bedrock.domain.graph.StoredDocumentSubgraph",
+        "bedrock.domain.graph.GraphVertexSearchHit",
+        "bedrock.domain.ports.CorpusGraphPort"
+      ],
+      "depends_on": []
+    },
+    {
+      "scope_id": "scope_graph_adapters",
+      "owned_files": [
+        ".github/workflows/jbc-gate.yml",
+        "pyproject.toml",
+        "src/bedrock/aws/__init__.py",
+        "src/bedrock/aws/graph_store.py",
+        "src/bedrock/index/lance_store.py",
+        "src/bedrock/local/__init__.py",
+        "src/bedrock/local/graph_store.py"
+      ],
+      "contract_symbols": [
+        "bedrock.local.graph_store.LocalSqliteCorpusGraph",
+        "bedrock.aws.graph_store.AwsDynamoS3CorpusGraph",
+        "bedrock.index.lance_store.LanceHybridIndex"
+      ],
+      "depends_on": [
+        "scope_graph_domain"
+      ]
+    },
+    {
+      "scope_id": "scope_graph_tests",
+      "owned_files": [
+        "tests/test_bounds.py",
+        "tests/test_corpus_graph.py",
+        "tests/test_gateway_cli.py",
+        "tests/test_hybrid_index.py"
+      ],
+      "contract_symbols": [
+        "test_clamp_graph_query_limit_idempotent_and_bounded",
+        "test_local_and_aws_corpus_graph_parity_and_immutability",
+        "test_corpus_graph_hypothesis_differential_parity",
+        "test_hybrid_index_graph_vertex_blocking"
+      ],
+      "depends_on": [
+        "scope_graph_domain",
+        "scope_graph_adapters"
+      ]
+    }
+  ],
+  "required_dependencies": [],
+  "consultation_targets": [],
+  "out_of_scope": [
+    "Upward imports from alloy, augur, conduit, or meridian.",
+    "Additional CloudFormation tables, DynamoDB GSIs, or DynamoDB Scan operations."
+  ],
+  "open_ambiguities": []
+}

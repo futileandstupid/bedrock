@@ -11,6 +11,7 @@ import pytest
 from jezz.guards import ContainedPath, read_bounded_text
 
 from bedrock.domain import (
+    GraphVertexRecord,
     HybridIndexPort,
     IndexedPassage,
     ProvenanceSpan,
@@ -323,3 +324,110 @@ def test_lance_s3_overrides_fallbacks_and_local_no_boto(
             for alias in node.names
         ]
         assert not any(mod == "bedrock.aws" or mod.startswith("bedrock.aws.") for mod in imported)
+
+
+def test_hybrid_index_graph_vertex_blocking(tmp_path: Path) -> None:
+    """INV-BDK-GRAPH-004: LanceHybridIndex blocks GraphVertexRecord candidates with node_kind."""
+    lake = LocalCasArtifactLake(ContainedPath.from_parts(tmp_path, "cas_vtx"))
+    doc_bytes = b"acme quantum photonic transceiver patent filing"
+    rcpt = lake.put_blob(doc_bytes, media_type="text/plain; charset=utf-8")
+    index = LanceHybridIndex(
+        ContainedPath.from_parts(tmp_path, "lance_vtx"),
+        table_name="passages",
+        artifact_lake=lake,
+    )
+    assert index.upsert_graph_vertices(()) == 0
+    assert index.search_graph_vertices("research", "acme photonic") == ()
+
+    v_acme = GraphVertexRecord(
+        node_id="v-acme",
+        graph_namespace="research",
+        doc_sha256=rcpt.sha256_hex,
+        node_kind="entity",
+        node_subtype="organization",
+        canonical_label="Acme Photonic Systems LLC",
+        external_keys=("ein:12-3456789",),
+        provenance_spans=(
+            ProvenanceSpan(
+                artifact_uri=rcpt.artifact_uri,
+                artifact_sha256=rcpt.sha256_hex,
+                start_byte=0,
+                end_byte=len(doc_bytes),
+            ),
+        ),
+    )
+    v_beta = GraphVertexRecord(
+        node_id="v-beta",
+        graph_namespace="research",
+        doc_sha256=None,
+        node_kind="entity",
+        node_subtype="organization",
+        canonical_label="Beta Dense Semantic Holdings",
+    )
+    v_claim = GraphVertexRecord(
+        node_id="v-claim",
+        graph_namespace="research",
+        doc_sha256=None,
+        node_kind="claim",
+        node_subtype="assertion",
+        canonical_label="Acme Photonic transceiver claim",
+    )
+    v_other_ns = GraphVertexRecord(
+        node_id="v-other",
+        graph_namespace="other_ns",
+        doc_sha256=None,
+        node_kind="entity",
+        node_subtype="organization",
+        canonical_label="Acme Photonic Systems LLC",
+    )
+    emb_map = {
+        "v-acme": (0.0, 1.0, 0.0),
+        "v-beta": (1.0, 0.0, 0.0),
+        "v-claim": (0.0, 0.0, 1.0),
+    }
+    assert (
+        index.upsert_graph_vertices((v_acme, v_beta, v_claim, v_other_ns), embeddings=emb_map) == 4
+    )
+    assert index.upsert_graph_vertices((v_acme,), embeddings={"v-acme": (0.0, 1.0, 0.0)}) == 1
+
+    entity_lex = index.search_graph_vertices(
+        "research",
+        "acme photonic systems",
+        node_kind="entity",
+        query_embedding=(1.0, 0.0, 0.0),
+        top_k=5,
+        lexical_weight=0.85,
+    )
+    assert tuple(h.vertex.node_id for h in entity_lex) == ("v-acme", "v-beta")
+
+    entity_vec = index.search_graph_vertices(
+        "research",
+        "acme photonic systems",
+        node_kind="entity",
+        query_embedding=(1.0, 0.0, 0.0),
+        top_k=5,
+        lexical_weight=0.1,
+    )
+    assert entity_vec[0].vertex.node_id == "v-beta"
+
+    claim_hits = index.search_graph_vertices("research", "acme photonic", node_kind="claim")
+    assert tuple(h.vertex.node_id for h in claim_hits) == ("v-claim",)
+
+    all_kinds = index.search_graph_vertices("research", "acme photonic", top_k=2)
+    assert len(all_kinds) == 2
+
+    overflow_vtx = v_acme.model_copy(
+        update={
+            "node_id": "v-overflow",
+            "provenance_spans": (
+                ProvenanceSpan(
+                    artifact_uri=rcpt.artifact_uri,
+                    artifact_sha256=rcpt.sha256_hex,
+                    start_byte=0,
+                    end_byte=999,
+                ),
+            ),
+        }
+    )
+    with pytest.raises(ValueError, match="byte span"):
+        index.upsert_graph_vertices((overflow_vtx,))
